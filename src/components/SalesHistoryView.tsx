@@ -40,6 +40,8 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SaleStatus>('all');
   const [methodFilter, setMethodFilter] = useState<'all' | PaymentMethod>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [refundTarget, setRefundTarget] = useState<Sale | null>(null);
   const [settleTarget, setSettleTarget] = useState<Sale | null>(null);
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
@@ -55,6 +57,19 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return sales.filter((s) => {
+      // Compare calendar dates in Bangladesh time, matching the date shown in the ledger.
+      if (dateFrom || dateTo) {
+        const createdAt = s.createdAt;
+        const saleDate = createdAt
+          ? new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+            }).format(createdAt instanceof Date ? createdAt : createdAt.toDate())
+          : '';
+        // A transaction without a timestamp cannot be matched to a selected calendar date.
+        if (!saleDate || (dateFrom && saleDate < dateFrom) || (dateTo && saleDate > dateTo)) {
+          return false;
+        }
+      }
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
       if (methodFilter !== 'all' && s.paymentMethod !== methodFilter) return false;
       if (!q) return true;
@@ -65,7 +80,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
         s.paymentRef.toLowerCase().includes(q)
       );
     });
-  }, [sales, search, statusFilter, methodFilter]);
+  }, [sales, search, statusFilter, methodFilter, dateFrom, dateTo]);
 
   const summary = useMemo(() => {
     const completed = filtered.filter((s) => s.status === 'completed');
@@ -190,7 +205,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
       </div>
 
       {/* Search & Segmented Filters */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col md:flex-row md:items-center gap-3">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -202,7 +217,38 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-500">
+            From date
+            <input
+              type="date"
+              aria-label="Filter sales from date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="min-h-[40px] px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-slate-500">
+            To date
+            <input
+              type="date"
+              aria-label="Filter sales to date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="min-h-[40px] px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700"
+            />
+          </label>
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => { setDateFrom(''); setDateTo(''); }}
+              className="min-h-[40px] px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              Clear dates
+            </button>
+          )}
           <select
             aria-label="Filter by payment method"
             value={methodFilter}
