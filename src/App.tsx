@@ -240,6 +240,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [shops, setShops] = useState<Shop[]>([]);
+  const [categoryConfig, setCategoryConfig] = useState<{ shopId: string; categories: string[] } | null>(null);
   const [shopsLoaded, setShopsLoaded] = useState(false);
   const [activeShopId, setActiveShopId] = useState<string>('');
   const [activeBranchId, setActiveBranchId] = useState<string>('');
@@ -558,9 +559,29 @@ export default function App() {
     };
   }, [authReady, user, activeShopId, isAdminRoute]);
 
+  useEffect(() => {
+    setCategoryConfig(null);
+    if (!authReady || !user || !activeShopId || user.role === 'super_admin' || isAdminRoute) return;
+    return onSnapshot(
+      collection(db, `shops/${activeShopId}/settings`),
+      (snap) => {
+        const config = snap.docs.find((item) => item.id === 'productCategories');
+        const categories = config?.data().productCategories;
+        setCategoryConfig({ shopId: activeShopId, categories: Array.isArray(categories) ? categories : [] });
+      },
+      (error) => console.error('Could not load product categories:', error)
+    );
+  }, [authReady, user, activeShopId, isAdminRoute]);
+
   const activeShop = useMemo(
-    () => shops.find((s) => s.id === activeShopId) || null,
-    [shops, activeShopId]
+    () => {
+      const shop = shops.find((s) => s.id === activeShopId);
+      if (!shop) return null;
+      return categoryConfig?.shopId === activeShopId
+        ? { ...shop, productCategories: categoryConfig.categories }
+        : shop;
+    },
+    [shops, activeShopId, categoryConfig]
   );
 
   // Auto-update previously generated placeholder shop to M/S Khan Brothers (Rangamati)
