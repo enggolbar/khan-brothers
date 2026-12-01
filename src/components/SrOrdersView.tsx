@@ -69,6 +69,8 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SrOrderStatus>('all');
   const [srFilter, setSrFilter] = useState<string>('all');
+  const [retailerFilter, setRetailerFilter] = useState<string>('all');
+  const [orderRouteFilter, setOrderRouteFilter] = useState<string>('all');
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedSrId, setSelectedSrId] = useState('');
@@ -150,6 +152,8 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     return srOrders.filter((o) => {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
       if (srFilter !== 'all' && o.srName !== srFilter) return false;
+      if (retailerFilter !== 'all' && (o.retailerShopName || o.customerName) !== retailerFilter) return false;
+      if (orderRouteFilter !== 'all' && o.routeArea !== orderRouteFilter) return false;
       if (!q) return true;
       return (
         o.orderNumber.toLowerCase().includes(q) ||
@@ -160,7 +164,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         o.customerPhone.toLowerCase().includes(q)
       );
     });
-  }, [srOrders, search, statusFilter, srFilter]);
+  }, [srOrders, search, statusFilter, srFilter, retailerFilter, orderRouteFilter]);
 
   const distinctSrNames = useMemo(() => {
     const set = new Set<string>();
@@ -168,6 +172,15 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     for (const o of srOrders) if (o.srName) set.add(o.srName);
     return Array.from(set).sort();
   }, [srStaff, srOrders]);
+
+  const distinctRetailerShops = useMemo(
+    () => Array.from(new Set(srOrders.map((order) => order.retailerShopName || order.customerName).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [srOrders]
+  );
+  const distinctOrderRoutes = useMemo(
+    () => Array.from(new Set(srOrders.map((order) => order.routeArea).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [srOrders]
+  );
 
   const srScorecards = useMemo(() => {
     const map = new Map<
@@ -548,7 +561,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
       {subTab === 'orders' || isSrPortal ? (
         <>
           {/* Filter Bar */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col md:flex-row gap-3">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col xl:flex-row xl:items-center gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -560,6 +573,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               />
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter by SR"
               value={srFilter}
@@ -572,6 +586,26 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   {name}
                 </option>
               ))}
+            </select>
+
+            <select
+              aria-label="Filter by retailer shop"
+              value={retailerFilter}
+              onChange={(e) => setRetailerFilter(e.target.value)}
+              className="min-h-[40px] max-w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-700"
+            >
+              <option value="all">All Retailer Shops</option>
+              {distinctRetailerShops.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+
+            <select
+              aria-label="Filter by route"
+              value={orderRouteFilter}
+              onChange={(e) => setOrderRouteFilter(e.target.value)}
+              className="min-h-[40px] max-w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-xl text-slate-700"
+            >
+              <option value="all">All Routes</option>
+              {distinctOrderRoutes.map((route) => <option key={route} value={route}>{route}</option>)}
             </select>
 
             <div className="flex items-center gap-1 overflow-x-auto">
@@ -589,6 +623,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   {st}
                 </button>
               ))}
+            </div>
             </div>
           </div>
 
