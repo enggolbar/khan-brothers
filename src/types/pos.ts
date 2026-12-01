@@ -48,6 +48,7 @@ export interface Shop {
   defaultVatRate: number;
   receiptFooter: string;
   marketRoutes?: string[];
+  productCategories?: string[];
   plan: PlanId;
   currency: 'BDT';
   invoiceCounter: number;

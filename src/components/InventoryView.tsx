@@ -8,6 +8,7 @@ import {
   Search,
   Trash2,
   X,
+  Tags,
 } from 'lucide-react';
 import { BANGLADESH_GROCERY_BRANDS, brandLogoUrl as getCatalogBrandLogo } from '../data/bangladeshBrands';
 import { BrandLogo } from './BrandLogo';
@@ -23,6 +24,7 @@ import {
   deleteProduct,
   seedStarterCatalog,
   upsertProduct,
+  updateShopProductCategories,
   type ProductInput,
 } from '../services/posService';
 
@@ -75,13 +77,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   const [restockTarget, setRestockTarget] = useState<Product | null>(null);
   const [restockDelta, setRestockDelta] = useState('10');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [savingCategories, setSavingCategories] = useState(false);
 
   const categories = useMemo(() => {
+    if (shop.productCategories) return shop.productCategories;
     const known = new Set<string>(PRODUCT_CATEGORIES);
     const existing = products.map((product) => product.category).filter(Boolean);
     const extra = Array.from(new Set(existing.filter((category) => !known.has(category)))).sort((a, b) => a.localeCompare(b));
     return [...PRODUCT_CATEGORIES, ...extra];
-  }, [products]);
+  }, [products, shop.productCategories]);
   const brandOptions = useMemo(() => {
     const brands = new Map<string, BrandOption>();
     for (const brand of BANGLADESH_GROCERY_BRANDS) {
@@ -183,9 +189,36 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
     setSaving(true);
     try {
       await upsertProduct(shop.id, shop.ownerId, form, editingProduct?.id);
+      if (customCategory && !categories.includes(form.category.trim())) {
+        await updateShopProductCategories(shop.id, [...categories, form.category.trim()]);
+      }
       setModalOpen(false);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const addCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name || savingCategories || categories.some((category) => category.toLocaleLowerCase() === name.toLocaleLowerCase())) return;
+    setSavingCategories(true);
+    try {
+      await updateShopProductCategories(shop.id, [...categories, name]);
+      setNewCategoryName('');
+    } finally {
+      setSavingCategories(false);
+    }
+  };
+
+  const removeCategory = async (category: string) => {
+    if (savingCategories) return;
+    setSavingCategories(true);
+    try {
+      await updateShopProductCategories(shop.id, categories.filter((item) => item !== category));
+      if (categoryFilter === category) setCategoryFilter('All');
+      if (form.category === category) setForm({ ...form, category: '' });
+    } finally {
+      setSavingCategories(false);
     }
   };
 
@@ -259,6 +292,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setManageCategoriesOpen(true)}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            <Tags className="w-4 h-4" />
+            <span>Categories</span>
+          </button>
           {products.length === 0 && (
             <button
               type="button"
@@ -551,6 +592,36 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
       )}
 
       {/* Add / Edit Product Modal */}
+      {manageCategoriesOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="bg-white w-full max-w-md rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">Manage Categories</h2>
+                <p className="text-xs text-slate-500 mt-1">Remove unused categories or add a new one. Existing products and sales are kept.</p>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setManageCategoriesOpen(false)} className="p-1 text-slate-500 hover:bg-slate-100 rounded-md"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={(event) => { event.preventDefault(); void addCategory(); }} className="flex gap-2">
+              <input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} maxLength={50} placeholder="New category name" className="flex-1 min-h-[40px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700" />
+              <button type="submit" disabled={!newCategoryName.trim() || savingCategories} className="min-h-[40px] px-3 inline-flex items-center gap-1 text-xs font-semibold text-white bg-emerald-700 rounded-lg disabled:opacity-50"><Plus className="w-4 h-4" /> Add</button>
+            </form>
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg">
+              {categories.map((category) => (
+                <div key={category} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-sm text-slate-700">{category}</span>
+                  <button type="button" disabled={savingCategories} onClick={() => void removeCategory(category)} className="p-2 text-red-600 hover:bg-red-50 rounded-md disabled:opacity-50" aria-label={`Delete ${category}`} title="Delete category"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))}
+              {categories.length === 0 && <p className="p-4 text-sm text-slate-500 text-center">No categories. Add a new one above.</p>}
+            </div>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setManageCategoriesOpen(false)} className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 border border-slate-200 rounded-lg">Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"

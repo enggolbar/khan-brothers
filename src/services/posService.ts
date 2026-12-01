@@ -597,6 +597,18 @@ export async function updateShopProfile(shopId: string, input: ShopProfileInput)
   }
 }
 
+export async function updateShopProductCategories(shopId: string, categories: string[]): Promise<void> {
+  const cleanCategories = Array.from(new Set(categories.map((category) => sanitizeStr(category, 50)).filter(Boolean)));
+  try {
+    await updateDoc(doc(db, 'shops', shopId), {
+      productCategories: cleanCategories,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleDataError(error, OperationType.UPDATE, `shops/${shopId}`);
+  }
+}
+
 export async function addShopMarketRoute(shopId: string, currentRoutes: string[], routeName: string): Promise<string[]> {
   const cleanName = sanitizeStr(routeName, 120);
   if (!cleanName) throw new Error('Enter a market route name.');
