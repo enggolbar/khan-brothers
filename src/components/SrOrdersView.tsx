@@ -76,7 +76,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [selectedSrId, setSelectedSrId] = useState('');
   const [customSrName, setCustomSrName] = useState('');
   const [routeArea, setRouteArea] = useState<string>(RANGAMATI_ROUTES[0]);
-  const [commissionRate, setCommissionRate] = useState<number>(2.5);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [quickRetailerOpen, setQuickRetailerOpen] = useState(false);
   const [newShopName, setNewShopName] = useState('');
@@ -85,6 +84,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [savingRetailer, setSavingRetailer] = useState(false);
 
   const [pickerProductId, setPickerProductId] = useState('');
+  const [pickerUnit, setPickerUnit] = useState('');
   const [pickerQty, setPickerQty] = useState('1');
   const [pickerPrice, setPickerPrice] = useState('');
   const [orderItems, setOrderItems] = useState<SrOrderItem[]>([]);
@@ -134,7 +134,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     const deliveredSales = deliveredOrders.reduce((sum, o) => sum + o.totalAmount, 0);
     const deliveredCollected = deliveredOrders.reduce((sum, o) => sum + o.paidAmount, 0);
     const deliveredDue = deliveredOrders.reduce((sum, o) => sum + o.dueAmount, 0);
-    const commissionEarned = deliveredOrders.reduce((sum, o) => sum + o.commissionAmount, 0);
     return {
       total: srOrders.length,
       pending,
@@ -143,7 +142,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
       deliveredSales,
       deliveredCollected,
       deliveredDue,
-      commissionEarned,
     };
   }, [srOrders]);
 
@@ -189,13 +187,11 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         name: string;
         phone: string;
         routeArea: string;
-        commissionRate: number;
         pendingOrders: number;
         deliveredOrders: number;
         deliveredSales: number;
         cashCollected: number;
         marketDue: number;
-        commissionEarned: number;
       }
     >();
 
@@ -204,13 +200,11 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         name: s.name,
         phone: s.phone,
         routeArea: s.routeArea || 'Mainimukh Bazar',
-        commissionRate: Number(s.commissionRate || 0),
         pendingOrders: 0,
         deliveredOrders: 0,
         deliveredSales: 0,
         cashCollected: 0,
         marketDue: 0,
-        commissionEarned: 0,
       });
     }
 
@@ -219,13 +213,11 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         name: o.srName,
         phone: '—',
         routeArea: o.routeArea,
-        commissionRate: o.commissionRate,
         pendingOrders: 0,
         deliveredOrders: 0,
         deliveredSales: 0,
         cashCollected: 0,
         marketDue: 0,
-        commissionEarned: 0,
       };
 
       if (o.status === 'pending' || o.status === 'approved') {
@@ -235,7 +227,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         existing.deliveredSales += o.totalAmount;
         existing.cashCollected += o.paidAmount;
         existing.marketDue += o.dueAmount;
-        existing.commissionEarned += o.commissionAmount;
       }
       map.set(o.srName, existing);
     }
@@ -249,19 +240,18 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     const netTotal = Number(Math.max(0, subtotal - discount).toFixed(2));
     const advance = Number(Math.min(netTotal, Math.max(0, Number(advanceInput) || 0)).toFixed(2));
     const due = Number(Math.max(0, netTotal - advance).toFixed(2));
-    const comm = Number(((netTotal * Math.max(0, commissionRate)) / 100).toFixed(2));
-    return { subtotal, discount, netTotal, advance, due, comm };
-  }, [orderItems, discountInput, advanceInput, commissionRate]);
+    return { subtotal, discount, netTotal, advance, due };
+  }, [orderItems, discountInput, advanceInput]);
 
   const openCreateModal = () => {
     const defaultSr = srStaff[0];
     setSelectedSrId(defaultSr ? defaultSr.id : '');
     setCustomSrName(defaultSr ? defaultSr.name : '');
     setRouteArea(defaultSr?.routeArea || RANGAMATI_ROUTES[0]);
-    setCommissionRate(defaultSr?.commissionRate ?? 2.5);
     setSelectedCustomerId(customers[0]?.id || '');
     setOrderItems([]);
     setPickerProductId(products[0]?.id || '');
+    setPickerUnit(products[0]?.unit || '');
     setPickerQty('1');
     setPickerPrice(products[0] ? String(products[0].sellingPrice) : '');
     setDiscountInput('');
@@ -277,31 +267,48 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     if (found) {
       setCustomSrName(found.name);
       if (found.routeArea) setRouteArea(found.routeArea);
-      setCommissionRate(found.commissionRate ?? 2.5);
     }
   };
 
   const handleProductPickChange = (prodId: string) => {
     setPickerProductId(prodId);
     const p = productsMap.get(prodId);
-    if (p) setPickerPrice(String(p.sellingPrice));
+    if (p) {
+      setPickerUnit(p.unit);
+      setPickerPrice(String(p.sellingPrice));
+    }
+  };
+
+  const handleProductUnitChange = (unit: string) => {
+    setPickerUnit(unit);
+    const p = productsMap.get(pickerProductId);
+    if (!p) return;
+    const ratio = unit === p.secondaryUnit ? (p.secondaryUnitQuantity || 1) : 1;
+    setPickerPrice(String(Number((p.sellingPrice / ratio).toFixed(2))));
   };
 
   const handleAddLineItem = () => {
     const prod = productsMap.get(pickerProductId);
     if (!prod) return;
-    const qty = Math.max(1, Math.round(Number(pickerQty) || 1));
+    const qty = Math.max(0.01, Number(pickerQty) || 1);
     const unitPrice = Math.max(0, Number(pickerPrice) || prod.sellingPrice);
+    const unit = pickerUnit || prod.unit;
+    const ratio = unit === prod.secondaryUnit ? (prod.secondaryUnitQuantity || 1) : 1;
+    if (qty / ratio > prod.stock) {
+      showToast(`Only ${prod.stock} ${prod.unit} (${Number((prod.stock * ratio).toFixed(2))} ${unit}) available for ${prod.name}.`);
+      return;
+    }
     const lineTotal = Number((qty * unitPrice).toFixed(2));
 
     setOrderItems((prev) => {
-      const idx = prev.findIndex((i) => i.productId === prod.id);
+      const idx = prev.findIndex((i) => i.productId === prod.id && i.unit === unit && i.unitPrice === unitPrice);
       if (idx >= 0) {
         const next = [...prev];
         const nextQty = next[idx].qty + qty;
         next[idx] = {
           ...next[idx],
           qty: nextQty,
+          unit,
           unitPrice,
           lineTotal: Number((nextQty * unitPrice).toFixed(2)),
         };
@@ -314,7 +321,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           productId: prod.id,
           name: prod.name,
           sku: prod.sku,
-          unit: prod.unit,
+          unit,
           qty,
           unitPrice,
           costPrice: prod.costPrice,
@@ -370,7 +377,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         items: orderItems,
         discountAmount: draftTotals.discount,
         paidAmount: draftTotals.advance,
-        commissionRate,
         paymentMethod: draftTotals.advance > 0 ? 'cash' : 'credit',
         notes: orderNotes,
       });
@@ -453,7 +459,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Capture shop orders from field SRs across Rangamati routes, dispatch stock, print
-            challans, and track commissions.
+            challans, collections, and market dues.
           </p>
         </div>
 
@@ -516,13 +522,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           </p>
         </div>
         <div className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="text-xs font-medium text-slate-500">SR Commission Earned</p>
-          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-            {formatBDT(kpis.commissionEarned, false)}
-          </p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            {srStaff.length} active field SRs
-          </p>
         </div>
       </div>
 
@@ -545,7 +544,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               subTab === 'performance' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
             }`}
           >
-            SR Performance &amp; Commission ({srScorecards.length})
+            SR Performance ({srScorecards.length})
           </button>}
         </div>
 
@@ -554,7 +553,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           onClick={onNavigateStaff}
           className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 self-start sm:self-auto cursor-pointer"
         >
-          Manage SR Roster &amp; Commission % →
+          Manage SR Roster →
         </button>}
       </div>
 
@@ -654,7 +653,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                       <th className="py-3 px-4">Retailer Shop &amp; Route</th>
                       <th className="py-3 px-4 text-right">Order Total</th>
                       <th className="py-3 px-4 text-right">Paid / Due</th>
-                      <th className="py-3 px-4 text-right">Commission</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
@@ -699,12 +697,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                               Due {formatBDT(order.dueAmount, false)}
                             </p>
                           )}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">
-                          <p className="font-semibold text-slate-900">
-                            {formatBDT(order.commissionAmount, false)}
-                          </p>
-                          <p className="text-[11px] text-slate-500">{order.commissionRate}%</p>
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -764,7 +756,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           )}
         </>
       ) : (
-        /* SR Performance & Commission Tab */
+        /* SR Performance Tab */
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           {srScorecards.length === 0 ? (
             <div className="p-10 text-center space-y-3">
@@ -772,7 +764,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               <p className="text-sm font-semibold text-slate-800">No SR performance records yet</p>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 Add Field SRs under Staff &amp; Roles or click "Load Sample SRs &amp; Shops" to
-                track route targets and commissions.
+                track route sales, collections, and market dues.
               </p>
             </div>
           ) : (
@@ -786,7 +778,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     <th className="py-3 px-4 text-right">Delivered Sales</th>
                     <th className="py-3 px-4 text-right">Cash Collected</th>
                     <th className="py-3 px-4 text-right">Market Due</th>
-                    <th className="py-3 px-4 text-right">Commission</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -811,12 +802,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-xs text-red-700 tabular-nums">
                         {formatBDT(sr.marketDue, false)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums">
-                        <p className="font-bold text-emerald-800">
-                          {formatBDT(sr.commissionEarned, false)}
-                        </p>
-                        <p className="text-[11px] text-slate-500">{sr.commissionRate}% rate</p>
                       </td>
                     </tr>
                   ))}
@@ -858,7 +843,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
               {/* SR & Route Selection */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Field SR
@@ -872,7 +857,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     >
                       {srStaff.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} ({s.commissionRate ?? 0}%)
+                          {s.name}
                         </option>
                       ))}
                       {!isSrPortal && <option value="">Other / Custom SR</option>}
@@ -908,21 +893,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    SR Commission (%)
-                  </label>
-                  <input
-                    readOnly={isSrPortal}
-                    type="number"
-                    min="0"
-                    max="50"
-                    step="0.25"
-                    value={commissionRate}
-                    onChange={(e) => setCommissionRate(Number(e.target.value))}
-                    className="w-full min-h-[42px] px-3 py-2 font-mono text-xs border border-slate-200 rounded-lg tabular-nums"
-                  />
-                </div>
               </div>
 
               {srStaff.length > 0 && !selectedSrId && (
@@ -1015,7 +985,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   <select
                     value={pickerProductId}
                     onChange={(e) => handleProductPickChange(e.target.value)}
-                    className="sm:col-span-6 min-h-[40px] px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                    className="sm:col-span-5 min-h-[40px] px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
                   >
                     <option value="">Select Product SKU...</option>
                     {products.map((p) => (
@@ -1024,9 +994,19 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                       </option>
                     ))}
                   </select>
+                  {(() => {
+                    const selectedProduct = productsMap.get(pickerProductId);
+                    return selectedProduct?.secondaryUnit ? (
+                      <select value={pickerUnit || selectedProduct.unit} onChange={(e) => handleProductUnitChange(e.target.value)} className="sm:col-span-2 min-h-[40px] px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg" aria-label="Sale unit">
+                        <option value={selectedProduct.unit}>{selectedProduct.unit}</option>
+                        <option value={selectedProduct.secondaryUnit}>{selectedProduct.secondaryUnit}</option>
+                      </select>
+                    ) : <div className="sm:col-span-2 min-h-[40px] flex items-center px-2.5 text-xs text-slate-500 bg-white border border-slate-200 rounded-lg">{selectedProduct?.unit || 'Unit'}</div>;
+                  })()}
                   <input
                     type="number"
-                    min="1"
+                    min="0.01"
+                    step="any"
                     placeholder="Qty"
                     value={pickerQty}
                     onChange={(e) => setPickerQty(e.target.value)}
@@ -1041,6 +1021,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     onChange={(e) => setPickerPrice(e.target.value)}
                     className="sm:col-span-2 min-h-[40px] px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg tabular-nums"
                   />
+                  <span className="sm:col-span-1 flex items-center text-[10px] text-slate-500">৳ / {pickerUnit || 'unit'}</span>
                   <button
                     type="button"
                     onClick={handleAddLineItem}
@@ -1054,7 +1035,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   <div className="divide-y divide-slate-200 border-t border-slate-200 pt-2">
                     {orderItems.map((item) => (
                       <div
-                        key={item.productId}
+                        key={`${item.productId}-${item.unit}`}
                         className="py-2 flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
@@ -1064,6 +1045,9 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          <button type="button" aria-label={`Decrease ${item.name}`} onClick={() => setOrderItems((prev) => prev.flatMap((i) => i.productId !== item.productId || i.unit !== item.unit ? [i] : i.qty <= 1 ? [] : [{ ...i, qty: Number((i.qty - 1).toFixed(2)), lineTotal: Number(((i.qty - 1) * i.unitPrice).toFixed(2)) }]))} className="h-7 w-7 rounded border border-slate-200">−</button>
+                          <input aria-label={`Quantity of ${item.name} in ${item.unit}`} type="number" min="0.01" step="any" value={item.qty} onChange={(e) => { const qty = Number(e.target.value); if (qty > 0) setOrderItems((prev) => prev.map((i) => i.productId === item.productId && i.unit === item.unit ? { ...i, qty, lineTotal: Number((qty * i.unitPrice).toFixed(2)) } : i)); }} className="w-12 h-7 text-center border border-slate-200 rounded font-mono" />
+                          <button type="button" aria-label={`Increase ${item.name}`} onClick={() => setOrderItems((prev) => prev.map((i) => i.productId === item.productId && i.unit === item.unit ? { ...i, qty: Number((i.qty + 1).toFixed(2)), lineTotal: Number(((i.qty + 1) * i.unitPrice).toFixed(2)) } : i))} className="h-7 w-7 rounded border border-slate-200">+</button>
                           <span className="font-mono font-bold text-slate-900 tabular-nums">
                             {formatBDT(item.lineTotal, false)}
                           </span>
@@ -1129,7 +1113,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               </div>
 
               {/* Summary Strip */}
-              <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-3 gap-2 text-xs tabular-nums">
+              <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-2 gap-2 text-xs tabular-nums">
                 <div>
                   <p className="text-slate-600">Net Order Value</p>
                   <p className="font-mono text-base font-bold text-slate-900">
@@ -1140,12 +1124,6 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   <p className="text-slate-600">Est. Remaining Due</p>
                   <p className="font-mono text-base font-bold text-red-700">
                     {formatBDT(draftTotals.due, false)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-slate-600">SR Commission ({commissionRate}%)</p>
-                  <p className="font-mono text-base font-bold text-emerald-800">
-                    {formatBDT(draftTotals.comm, false)}
                   </p>
                 </div>
               </div>

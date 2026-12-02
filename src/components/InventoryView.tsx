@@ -56,7 +56,6 @@ const EMPTY_FORM: ProductInput = {
   priceUnit: 'unit',
   costPrice: 0,
   sellingPrice: 0,
-  vatRate: 5,
   stock: 0,
   reorderLevel: 10,
   isActive: true,
@@ -150,7 +149,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
       ...EMPTY_FORM,
       barcode: generateBdBarcode(),
       sku: `SKU-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      vatRate: shop.defaultVatRate,
     });
     setModalOpen(true);
   };
@@ -175,7 +173,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
       priceUnit: product.priceUnit || 'unit',
       costPrice: product.priceUnit === 'pcs' ? product.costPrice / (product.unitQuantity || 1) : product.priceUnit === 'secondary' ? product.costPrice / (product.secondaryUnitQuantity || 1) : product.costPrice,
       sellingPrice: product.priceUnit === 'pcs' ? product.sellingPrice / (product.unitQuantity || 1) : product.priceUnit === 'secondary' ? product.sellingPrice / (product.secondaryUnitQuantity || 1) : product.sellingPrice,
-      vatRate: product.vatRate,
       stock: product.stock,
       reorderLevel: product.reorderLevel,
       isActive: product.isActive,
@@ -288,7 +285,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
         <div>
           <h1 className="font-display text-xl font-bold text-slate-900">Inventory &amp; Stock</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage SKUs, GS1 894 barcodes, VAT rates, and stock levels in BDT.
+            Manage SKUs, GS1 894 barcodes, and stock levels in BDT.
           </p>
         </div>
         <div className="flex items-center gap-2.5">
@@ -440,7 +437,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4 text-right">Cost</th>
                     <th className="py-3 px-4 text-right">Sell Price</th>
-                    <th className="py-3 px-4 text-right">VAT</th>
                     <th className="py-3 px-4 text-right">Stock</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -467,9 +463,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
                           {formatBDT(p.sellingPrice)} / {p.unit}{p.secondaryUnit ? <span className="block text-[10px] text-slate-500">{formatBDT(p.sellingPrice / (p.secondaryUnitQuantity || 1))} / {p.secondaryUnit}</span> : null}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
-                          {p.vatRate}%
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs font-semibold tabular-nums">
                           <span
@@ -552,7 +545,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                         isOut ? 'text-red-700' : isLow ? 'text-amber-700' : 'text-emerald-700'
                       }`}
                     >
-                      {isOut ? 'Out of stock' : `${p.stock} ${p.unit} in stock`} · VAT {p.vatRate}%
+                      {isOut ? 'Out of stock' : `${p.stock} ${p.unit} in stock`}
                     </span>
                     <div className="flex items-center gap-2">
                       <button

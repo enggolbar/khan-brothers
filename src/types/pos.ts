@@ -246,7 +246,6 @@ export interface StaffMember {
   role: StaffRole;
   branchName: string;
   routeArea?: string;
-  commissionRate?: number;
   monthlySalary: number;
   pinCode: string;
   isActive: boolean;
@@ -284,8 +283,6 @@ export interface SrOrder {
   totalAmount: number;
   paidAmount: number;
   dueAmount: number;
-  commissionRate: number;
-  commissionAmount: number;
   paymentMethod: SrOrderPaymentMethod;
   status: SrOrderStatus;
   notes: string;
@@ -326,7 +323,6 @@ export const EXPENSE_CATEGORIES = [
   'Shop Rent',
   'Electricity & DESCO',
   'Staff Salary & Bonus',
-  'SR Commission & TA/DA',
   'Packaging & Polybags',
   'Transport & Van',
   'Generator & Fuel',

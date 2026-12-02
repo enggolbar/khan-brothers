@@ -27,7 +27,6 @@ export const BarcodeLabelsView: React.FC<BarcodeLabelsViewProps> = ({ shop, prod
   const [template, setTemplate] = useState<StickerTemplate>('shelf');
   const [showShopName, setShowShopName] = useState(true);
   const [showSku, setShowSku] = useState(true);
-  const [showVatNote, setShowVatNote] = useState(true);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -132,7 +131,6 @@ export const BarcodeLabelsView: React.FC<BarcodeLabelsViewProps> = ({ shop, prod
               type="checkbox"
               checked={showShopName}
               onChange={(e) => setShowShopName(e.target.checked)}
-              className="accent-emerald-700"
             />
             <span>Store Branding</span>
           </label>
@@ -141,18 +139,8 @@ export const BarcodeLabelsView: React.FC<BarcodeLabelsViewProps> = ({ shop, prod
               type="checkbox"
               checked={showSku}
               onChange={(e) => setShowSku(e.target.checked)}
-              className="accent-emerald-700"
             />
             <span>Show SKU &amp; Unit</span>
-          </label>
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showVatNote}
-              onChange={(e) => setShowVatNote(e.target.checked)}
-              className="accent-emerald-700"
-            />
-            <span>VAT Note</span>
           </label>
         </div>
       </div>
@@ -310,11 +298,6 @@ export const BarcodeLabelsView: React.FC<BarcodeLabelsViewProps> = ({ shop, prod
                           <p className="font-mono text-lg font-extrabold text-slate-900 tabular-nums leading-none">
                             {formatBDT(item.sellingPrice, false)}
                           </p>
-                          {showVatNote && item.vatRate > 0 && (
-                            <p className="text-[9px] font-medium text-slate-500 mt-1">
-                              +{item.vatRate}% VAT
-                            </p>
-                          )}
                         </div>
                       </div>
                       <div className="px-3 pb-2.5 pt-1 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -428,9 +411,6 @@ export const BarcodeLabelsView: React.FC<BarcodeLabelsViewProps> = ({ shop, prod
                     </p>
                     <p className="font-mono text-xs font-bold text-slate-900 tabular-nums">
                       MRP {formatBDT(item.sellingPrice, false)}
-                      {showVatNote && item.vatRate > 0 ? (
-                        <span className="text-[9px] font-normal text-slate-500"> +VAT</span>
-                      ) : null}
                     </p>
                   </div>
                 );

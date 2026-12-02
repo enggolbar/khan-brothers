@@ -101,7 +101,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'sr-orders',
         label: 'SR Field Orders',
         shortLabel: 'SR Orders',
-        description: 'Route orders, dispatch & commissions',
+        description: 'Route orders and dispatch',
         icon: Truck,
       },
       {
@@ -146,7 +146,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'inventory',
         label: 'Products & Stock',
         shortLabel: 'Stock',
-        description: 'SKU pricing, VAT & stock counts',
+        description: 'SKU pricing & stock counts',
         icon: Boxes,
       },
       {
@@ -191,9 +191,9 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         id: 'analytics',
-        label: 'Reports & VAT',
+        label: 'Reports',
         shortLabel: 'Reports',
-        description: 'Profit, Mushak-6.3 VAT & CSV',
+        description: 'Profit & CSV',
         icon: BarChart3,
       },
       {
@@ -594,8 +594,6 @@ export default function App() {
         branchName: 'Mainimukh Bazar — Supermarket & Distribution',
         address: 'Mainimukh Bazar, Dongudu, Rangamati',
         phone: activeShop.phone,
-        binNumber: activeShop.binNumber,
-        defaultVatRate: activeShop.defaultVatRate,
         receiptFooter:
           'M/S Khan Brothers — Supermarket & Distributorship, Mainimukh Bazar, Rangamati.',
       });
@@ -771,7 +769,7 @@ export default function App() {
             Setting up M/S Khan Brothers Workspace
           </p>
           <p className="text-xs text-slate-500">
-            Initializing your cloud register, Rangamati distribution routes, and VAT profile...
+            Initializing your cloud register and Rangamati distribution routes...
           </p>
         </div>
       </div>
@@ -1352,7 +1350,7 @@ export default function App() {
                 type="text"
                 value={quickJumpQuery}
                 onChange={(e) => setQuickJumpQuery(e.target.value)}
-                placeholder="Type module name (POS, SR, Baki, Barcode, Stock, VAT)..."
+                placeholder="Type module name (POS, SR, Baki, Barcode, Stock)..."
                 className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
               <button

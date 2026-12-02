@@ -597,8 +597,7 @@ app.post('/api/batch', async (req, res) => {
           const discountAmount=Math.min(subtotal,Math.max(0,Number(payload.discountAmount)||0));
           const totalAmount=Number((subtotal-discountAmount).toFixed(2));
           const paidAmount=Math.min(totalAmount,Math.max(0,Number(payload.paidAmount)||0));
-          const commissionRate=Number(staff.commissionRate)||0;
-          Object.assign(payload,{srId:req.user.staffId,srName:req.user.displayName,routeArea:staff.routeArea||'',commissionRate,items,itemCount:items.reduce((sum,item)=>sum+item.qty,0),subtotal,discountAmount,totalAmount,paidAmount,dueAmount:Number((totalAmount-paidAmount).toFixed(2)),commissionAmount:Number((totalAmount*commissionRate/100).toFixed(2)),ownerId:req.user.uid});
+          Object.assign(payload,{srId:req.user.staffId,srName:req.user.displayName,routeArea:staff.routeArea||'',items,itemCount:items.reduce((sum,item)=>sum+item.qty,0),subtotal,discountAmount,totalAmount,paidAmount,dueAmount:Number((totalAmount-paidAmount).toFixed(2)),ownerId:req.user.uid});
         } else {
           if(payload.marketArea!==req.user.routeArea) throw new Error('Customer must be assigned to your market route.');
           payload.createdByStaffId=req.user.staffId; payload.ownerId=req.user.uid;

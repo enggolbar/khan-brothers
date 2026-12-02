@@ -37,7 +37,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
     role: 'sr',
     branchName: activeBranchName,
     routeArea: RANGAMATI_ROUTES[0],
-    commissionRate: 2.5,
     monthlySalary: 14000,
     isActive: true,
   });
@@ -75,7 +74,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
       role: presetRole,
       branchName: activeBranchName,
       routeArea: presetRole === 'sr' ? RANGAMATI_ROUTES[0] : '',
-      commissionRate: presetRole === 'sr' ? 2.5 : 0,
       monthlySalary: 14000,
       isActive: true,
     });
@@ -90,7 +88,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
       role: member.role,
       branchName: member.branchName,
       routeArea: member.routeArea || '',
-      commissionRate: Number(member.commissionRate || 0),
       monthlySalary: member.monthlySalary,
       isActive: member.isActive,
     });
@@ -116,10 +113,10 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-xl font-bold text-slate-900">
-            Staff, Field SRs &amp; Commissions
+            Staff &amp; Field SRs
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Assign Field Sales Representatives (SRs) with market routes and commission rates, plus
+            Assign Field Sales Representatives (SRs) with market routes, plus
             supermarket cashiers and managers.
           </p>
         </div>
@@ -187,7 +184,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
           <Users className="w-9 h-9 text-slate-400 mx-auto" />
           <p className="text-sm font-semibold text-slate-800">No staff or Field SRs added yet</p>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Add your Field SRs with their Rangamati market routes and commission %, or add counter
+            Add your Field SRs with their Rangamati market routes, or add counter
             cashiers for shift reconciliation.
           </p>
           <button
@@ -206,7 +203,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <th className="py-3 px-4">Team Member</th>
                   <th className="py-3 px-4">Role &amp; Route / Branch</th>
-                  <th className="py-3 px-4 text-right">Commission</th>
                   <th className="py-3 px-4 text-right">Base Salary</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -224,9 +220,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
                       <p className="text-slate-500">
                         {m.role === 'sr' && m.routeArea ? `Route: ${m.routeArea}` : m.branchName}
                       </p>
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono text-xs text-emerald-700 font-semibold tabular-nums">
-                      {m.role === 'sr' ? `${Number(m.commissionRate || 0)}%` : '—'}
                     </td>
                     <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
                       {formatBDT(m.monthlySalary, false)}
@@ -349,7 +342,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
               </div>
 
               {form.role === 'sr' && (
-                <div className="grid grid-cols-2 gap-3 p-3 bg-emerald-50/50 border border-emerald-200 rounded-lg">
+                <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-lg">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Assigned Market Route
@@ -367,20 +360,6 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
                     </select>
                     <button type="button" onClick={() => setAddingRoute((open) => !open)} className="mt-1 text-[11px] font-semibold text-emerald-800 hover:underline">{addingRoute ? 'Cancel' : '+ Add market route'}</button>
                     {addingRoute && <div className="mt-1 flex gap-1"><input value={newRouteName} onChange={(e) => setNewRouteName(e.target.value)} maxLength={120} placeholder="New market route" className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 py-1.5 text-xs"/><button type="button" disabled={savingRoute || !newRouteName.trim()} onClick={() => void handleAddRoute()} className="rounded-md bg-emerald-700 px-2 text-xs font-semibold text-white disabled:opacity-50">{savingRoute ? 'Saving…' : 'Save'}</button></div>}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      SR Commission (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="50"
-                      step="0.25"
-                      value={form.commissionRate ?? 2.5}
-                      onChange={(e) => setForm({ ...form, commissionRate: Number(e.target.value) })}
-                      className="w-full min-h-[40px] px-3 py-1.5 font-mono text-xs bg-white border border-slate-200 rounded-lg tabular-nums"
-                    />
                   </div>
                 </div>
               )}

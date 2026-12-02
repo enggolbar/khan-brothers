@@ -38,12 +38,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const kpis = useMemo(() => {
     let revenue = 0;
     let cogs = 0;
-    let vatTotal = 0;
     let discountTotal = 0;
 
     for (const sale of completedSales) {
       revenue += sale.totalAmount;
-      vatTotal += sale.vatAmount;
       discountTotal += sale.discountAmount;
       for (const item of sale.items) {
         cogs += (item.costPrice || 0) * item.qty;
@@ -51,19 +49,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
 
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-    const taxableBase = Math.max(0, revenue - vatTotal);
-    const grossProfit = Math.max(0, taxableBase - cogs);
+    const grossProfit = Math.max(0, revenue - cogs);
     const netProfit = grossProfit - totalExpenses;
     const avgBasket = completedSales.length > 0 ? revenue / completedSales.length : 0;
 
     return {
       revenue,
-      taxableBase,
       cogs,
       grossProfit,
       totalExpenses,
       netProfit,
-      vatTotal,
       discountTotal,
       invoiceCount: completedSales.length,
       avgBasket,
@@ -155,11 +150,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-xl font-bold text-slate-900">
-            Reports, P&amp;L &amp; NBR VAT Summary
+            Reports &amp; P&amp;L
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Real-time BDT revenue, cost of goods sold, operating expenses, net profit, and Mushak
-            output VAT.
+            Real-time BDT revenue, cost of goods sold, operating expenses, and net profit.
           </p>
         </div>
         <div className="inline-flex p-1 bg-slate-200/70 rounded-lg self-start">
@@ -196,7 +190,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </p>
         </div>
         <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="text-xs font-medium text-slate-500">Gross Profit (Excl. VAT)</p>
+          <p className="text-xs font-medium text-slate-500">Gross Profit</p>
           <p className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
             {formatBDT(kpis.grossProfit, false)}
           </p>
@@ -217,18 +211,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             Expenses: {formatBDT(kpis.totalExpenses, false)}
           </p>
         </div>
-        <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="text-xs font-medium text-slate-500">Output VAT Liability</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {formatBDT(kpis.vatTotal, false)}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            Avg basket: {formatBDT(kpis.avgBasket, false)}
-          </p>
-        </div>
       </div>
 
-      {/* Profit & Loss + NBR VAT Statement */}
+      {/* Profit & Loss */}
       <div className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5">
         <h2 className="font-display text-base font-bold text-slate-900 mb-3">
           Profit &amp; Loss Statement (BDT)
@@ -236,9 +221,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
           <div className="divide-y divide-slate-100">
             <div className="py-2 flex justify-between">
-              <span className="text-slate-600">Net Sales (Excl. VAT)</span>
+              <span className="text-slate-600">Net Sales</span>
               <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                {formatBDT(kpis.taxableBase)}
+                {formatBDT(kpis.revenue)}
               </span>
             </div>
             <div className="py-2 flex justify-between">

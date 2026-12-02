@@ -534,7 +534,7 @@ export async function addManualCustomerDue(
 }
 
 // ---------------------------------------------------------------------------
-// Field SR Sales Orders & Commission Distribution
+// Field SR Sales Orders & Distribution
 // ---------------------------------------------------------------------------
 export interface CreateSrOrderInput {
   srId: string;
@@ -547,7 +547,6 @@ export interface CreateSrOrderInput {
   items: SrOrderItem[];
   discountAmount: number;
   paidAmount: number;
-  commissionRate: number;
   paymentMethod: SrOrderPaymentMethod;
   notes: string;
 }
@@ -570,8 +569,6 @@ export async function createSrOrder(
   const totalAmount = Number(Math.max(0, subtotal - discountAmount).toFixed(2));
   const paidAmount = Number(Math.min(totalAmount, Math.max(0, input.paidAmount || 0)).toFixed(2));
   const dueAmount = Number(Math.max(0, totalAmount - paidAmount).toFixed(2));
-  const commissionRate = Number(Math.min(50, Math.max(0, input.commissionRate || 0)).toFixed(2));
-  const commissionAmount = Number(((totalAmount * commissionRate) / 100).toFixed(2));
 
   const path = `shops/${shopId}/srOrders/${orderId}`;
   try {
@@ -593,8 +590,6 @@ export async function createSrOrder(
       totalAmount,
       paidAmount,
       dueAmount,
-      commissionRate,
-      commissionAmount,
       paymentMethod: input.paymentMethod,
       status: 'pending',
       notes: sanitizeStr(input.notes, 240),
@@ -747,7 +742,6 @@ export async function seedRangamatiDistributionData(
       name: 'Md. Rafiqul Islam',
       phone: '01815-412090',
       routeArea: 'Mainimukh Bazar & Dongudu',
-      commissionRate: 2.5,
       monthlySalary: 14000,
       pinCode: '1101',
     },
@@ -755,7 +749,6 @@ export async function seedRangamatiDistributionData(
       name: 'Sujon Chakma',
       phone: '01718-654210',
       routeArea: 'Baghaichhari & Marishya Bazar',
-      commissionRate: 3.0,
       monthlySalary: 15000,
       pinCode: '1102',
     },
@@ -763,7 +756,6 @@ export async function seedRangamatiDistributionData(
       name: 'Tanvir Ahmed',
       phone: '01914-882340',
       routeArea: 'Rangamati Sadar & Naniarchar',
-      commissionRate: 2.5,
       monthlySalary: 14500,
       pinCode: '1103',
     },
@@ -778,7 +770,6 @@ export async function seedRangamatiDistributionData(
       role: 'sr',
       branchName: sanitizeStr(branchName, 80) || 'Mainimukh Bazar',
       routeArea: sr.routeArea,
-      commissionRate: sr.commissionRate,
       monthlySalary: sr.monthlySalary,
       pinCode: sr.pinCode,
       isActive: true,
@@ -994,7 +985,6 @@ export interface StaffInput {
   role: StaffRole;
   branchName: string;
   routeArea?: string;
-  commissionRate?: number;
   monthlySalary: number;
   isActive: boolean;
 }
@@ -1015,7 +1005,6 @@ export async function upsertStaffMember(
     role: input.role,
     branchName: sanitizeStr(input.branchName, 80) || 'Main Branch',
     routeArea: sanitizeStr(input.routeArea || '', 100),
-    commissionRate: Number(Math.min(50, Math.max(0, Number(input.commissionRate) || 0)).toFixed(2)),
     monthlySalary: Number(Math.min(10000000, Math.max(0, Number(input.monthlySalary) || 0)).toFixed(2)),
     isActive: Boolean(input.isActive),
   };

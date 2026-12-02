@@ -85,12 +85,10 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
   const summary = useMemo(() => {
     const completed = filtered.filter((s) => s.status === 'completed');
     const netTotal = completed.reduce((acc, s) => acc + s.totalAmount, 0);
-    const totalVat = completed.reduce((acc, s) => acc + s.vatAmount, 0);
     return {
       count: filtered.length,
       completedCount: completed.length,
       netTotal,
-      totalVat,
     };
   }, [filtered]);
 
@@ -183,7 +181,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
       </div>
 
       {/* Commercial Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <p className="text-xs font-medium text-slate-500">Filtered Bills</p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
@@ -194,12 +192,6 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
           <p className="text-xs font-medium text-slate-500">Completed Sales</p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
             {formatBDT(summary.netTotal, false)}
-          </p>
-        </div>
-        <div className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <p className="text-xs font-medium text-slate-500">VAT Collected</p>
-          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-            {formatBDT(summary.totalVat, false)}
           </p>
         </div>
       </div>

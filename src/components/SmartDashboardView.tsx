@@ -85,14 +85,12 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
     let cashSales = 0;
     let mfsCardSales = 0;
     let cogs = 0;
-    let vatTotal = 0;
     let billCount = 0;
 
     for (const s of completedSales) {
       const dt = (s.createdAt ? s.createdAt.toDate() : new Date()).toISOString().slice(0, 10);
       if (dt === todayIso) {
         salesTotal += s.totalAmount;
-        vatTotal += s.vatAmount;
         billCount += 1;
         if (s.paymentMethod === 'cash') cashSales += s.totalAmount;
         else mfsCardSales += s.totalAmount;
@@ -110,7 +108,7 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
       .filter((e) => e.expenseDate === todayIso && e.paymentMethod === 'cash')
       .reduce((sum, e) => sum + e.amount, 0);
 
-    const estGrossProfit = Math.max(0, salesTotal - vatTotal - cogs);
+    const estGrossProfit = Math.max(0, salesTotal - cogs);
     const estNetProfit = estGrossProfit - todayExpenses;
 
     return {
@@ -144,8 +142,7 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
     const pending = srOrders.filter((o) => o.status === 'pending' || o.status === 'approved');
     const delivered = srOrders.filter((o) => o.status === 'delivered');
     const deliveredTotal = delivered.reduce((sum, o) => sum + o.totalAmount, 0);
-    const commissionTotal = delivered.reduce((sum, o) => sum + o.commissionAmount, 0);
-    return { pending, deliveredTotal, commissionTotal, deliveredCount: delivered.length };
+    return { pending, deliveredTotal, deliveredCount: delivered.length };
   }, [srOrders]);
 
   const pendingPos = useMemo(
@@ -345,9 +342,6 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
           </p>
           <p className="mt-2 pt-2.5 border-t border-slate-100 text-xs text-slate-500 tabular-nums flex items-center justify-between gap-2">
             <span>{srStats.pending.length} open SR orders</span>
-            <span className="font-mono font-medium text-slate-800">
-              Comm {formatBDT(srStats.commissionTotal, false)}
-            </span>
           </p>
         </button>
 

@@ -38,8 +38,6 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
     branchName: shop.branchName,
     address: shop.address,
     phone: shop.phone,
-    binNumber: shop.binNumber,
-    defaultVatRate: shop.defaultVatRate,
     receiptFooter: shop.receiptFooter,
   });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -63,9 +61,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
       branchName: shop.branchName,
       address: shop.address,
       phone: shop.phone,
-      binNumber: shop.binNumber,
-      defaultVatRate: shop.defaultVatRate,
-      receiptFooter: shop.receiptFooter,
+          receiptFooter: shop.receiptFooter,
     });
   }, [shop]);
 
@@ -132,12 +128,11 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
           Shop Profile, Branches &amp; SaaS Plan
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Configure Mushak-6.3 VAT details, manage retail outlets, and monitor SaaS subscription
-          quotas.
+          Manage store identity, retail outlets, and SaaS subscription quotas.
         </p>
       </div>
 
-      {/* Store Identity & VAT Configuration */}
+      {/* Store Identity */}
       <form
         onSubmit={handleSaveProfile}
         className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5"
@@ -148,7 +143,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
               Store Identity &amp; Receipt Settings
             </h2>
             <p className="text-xs text-slate-500">
-              Printed on every 80mm thermal tax invoice &amp; SR Delivery Challan
+              Printed on receipts &amp; SR Delivery Challans
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -205,21 +200,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              NBR VAT BIN Number (Mushak-6.3)
-            </label>
-            <input
-              type="text"
-              maxLength={40}
-              value={profile.binNumber}
-              onChange={(e) => setProfile({ ...profile, binNumber: e.target.value })}
-              placeholder="004829104-0203"
-              className="w-full min-h-[42px] px-3 py-2 font-mono text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+            <div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Contact Phone
@@ -230,22 +211,6 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
                 value={profile.phone}
                 onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                 className="w-full min-h-[42px] px-3 py-2 font-mono text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Default VAT (%)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="30"
-                step="0.5"
-                value={profile.defaultVatRate}
-                onChange={(e) =>
-                  setProfile({ ...profile, defaultVatRate: Number(e.target.value) })
-                }
-                className="w-full min-h-[42px] px-3 py-2 font-mono text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700 tabular-nums"
               />
             </div>
           </div>
