@@ -11,6 +11,7 @@ import {
   type Customer,
   type ExpensePaymentMethod,
   type LedgerPaymentMethod,
+  type LedgerEntry,
   type Product,
   type PurchaseItem,
   type PurchaseOrder,
@@ -372,6 +373,86 @@ export async function cancelPurchaseOrder(shopId: string, po: PurchaseOrder): Pr
     });
   } catch (error) {
     handleDataError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteLedgerEntry(
+  shopId: string,
+  entry: LedgerEntry,
+  customer: Customer | null,
+  supplier: Supplier | null
+): Promise<void> {
+  const path = `shops/${shopId}/ledgerEntries/${entry.id}`;
+  try {
+    const batch = writeBatch(db);
+    const isPayment = entry.entryType === 'customer_collection' || entry.entryType === 'supplier_payment';
+    const delta = isPayment ? entry.amount : -entry.amount;
+    if (entry.partyType === 'customer' && customer) {
+      batch.update(doc(db, 'shops', shopId, 'customers', customer.id), {
+        balanceDue: Number(Math.max(0, Number(customer.balanceDue || 0) + delta).toFixed(2)),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (entry.partyType === 'supplier' && supplier) {
+      batch.update(doc(db, 'shops', shopId, 'suppliers', supplier.id), {
+        balanceDue: Number(Math.max(0, Number(supplier.balanceDue || 0) + delta).toFixed(2)),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.delete(doc(db, 'shops', shopId, 'ledgerEntries', entry.id));
+    await batch.commit();
+  } catch (error) {
+    handleDataError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteSrOrder(shopId: string, order: SrOrder, productsMap: Map<string, Product>): Promise<void> {
+  const path = `shops/${shopId}/srOrders/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    if (order.status === 'delivered') {
+      const restoreByProduct = new Map<string, number>();
+      for (const item of order.items) {
+        const product = productsMap.get(item.productId);
+        if (!product) continue;
+        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty);
+      }
+      for (const [productId, quantity] of restoreByProduct) {
+        const product = productsMap.get(productId);
+        if (!product) continue;
+        batch.update(doc(db, 'shops', shopId, 'products', productId), {
+          stock: Math.min(10000000, Number((product.stock + quantity).toFixed(4))),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    batch.delete(doc(db, 'shops', shopId, 'srOrders', order.id));
+    await batch.commit();
+  } catch (error) {
+    handleDataError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deletePurchaseOrder(shopId: string, po: PurchaseOrder, productsMap: Map<string, Product>): Promise<void> {
+  const path = `shops/${shopId}/purchases/${po.id}`;
+  try {
+    const batch = writeBatch(db);
+    const removeByProduct = new Map<string, number>();
+    for (const item of po.items) {
+      const received = Math.max(0, Number(item.receivedQty) || 0);
+      if (received > 0) removeByProduct.set(item.productId, (removeByProduct.get(item.productId) || 0) + received);
+    }
+    for (const [productId, quantity] of removeByProduct) {
+      const product = productsMap.get(productId);
+      if (!product) continue;
+      batch.update(doc(db, 'shops', shopId, 'products', productId), {
+        stock: Math.max(0, Number((product.stock - quantity).toFixed(4))),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.delete(doc(db, 'shops', shopId, 'purchases', po.id));
+    await batch.commit();
+  } catch (error) {
+    handleDataError(error, OperationType.DELETE, path);
   }
 }
 

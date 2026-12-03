@@ -31,6 +31,7 @@ import {
   cancelSrOrder,
   createSrOrder,
   deliverSrOrderBatch,
+  deleteSrOrder,
   seedRangamatiDistributionData,
 } from '../services/operationsService';
 import { upsertCustomer } from '../services/posService';
@@ -449,6 +450,16 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     return 'text-amber-700';
   };
 
+  const handleDeleteOrder = async (order: SrOrder) => {
+    if (!window.confirm(`Permanently delete SR order ${order.orderNumber} from the database? Stock dispatched by a delivered order will be restored.`)) return;
+    try {
+      const productsMap = new Map(products.map((product) => [product.id, product]));
+      await deleteSrOrder(shop.id, order, productsMap);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not delete the SR order.');
+    }
+  };
+
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
       {/* Header Row */}
@@ -745,6 +756,13 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                             >
                               <Printer className="w-4 h-4" />
                             </button>
+                            {!isSrPortal && <button
+                              type="button"
+                              onClick={() => void handleDeleteOrder(order)}
+                              title="Delete order from database"
+                              aria-label={`Delete ${order.orderNumber}`}
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer"
+                            ><Trash2 className="w-4 h-4" /></button>}
                           </div>
                         </td>
                       </tr>

@@ -5,6 +5,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import {
@@ -21,6 +22,7 @@ import {
   completeHeldSale,
   exportSalesToCsv,
   refundSaleAndRestock,
+  deleteSaleRecord,
   voidHeldSale,
 } from '../services/posService';
 
@@ -47,6 +49,18 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
   const [settleRef, setSettleRef] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const handleDeleteSale = async (sale: Sale) => {
+    if (!window.confirm(`Permanently delete invoice ${sale.invoiceNumber} from the database? Stock sold on a completed invoice will be restored.`)) return;
+    setBusy(true);
+    try {
+      await deleteSaleRecord(shop.id, sale, productsMap);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not delete the sale.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const productsMap = useMemo(() => {
     const map = new Map<string, Product>();
@@ -378,6 +392,9 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                               <span>Refund</span>
                             </button>
                           )}
+                          <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} title="Delete invoice from database" aria-label={`Delete ${sale.invoiceNumber}`} className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md disabled:opacity-50">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -444,6 +461,9 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                         Refund
                       </button>
                     )}
+                    <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} aria-label={`Delete ${sale.invoiceNumber}`} className="min-h-[36px] px-2.5 py-1 font-medium text-red-700 border border-red-100 rounded-lg disabled:opacity-50">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
               </div>

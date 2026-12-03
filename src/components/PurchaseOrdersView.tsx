@@ -20,6 +20,7 @@ import {
 import {
   cancelPurchaseOrder,
   createPurchaseOrder,
+  deletePurchaseOrder,
   payPurchaseOrderBalance,
   receivePurchaseOrder,
 } from '../services/operationsService';
@@ -230,6 +231,18 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
     }
   };
 
+  const handleDeleteOrder = async (po: PurchaseOrder) => {
+    if (!window.confirm(`Permanently delete purchase order ${po.poNumber} from the database? Any received quantity will be deducted from running stock.`)) return;
+    setBusyId(po.id);
+    try {
+      await deletePurchaseOrder(shop.id, po, productsMap);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not delete the purchase order.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -423,6 +436,14 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
                               Mark Paid
                             </button>
                           )}
+                          <button
+                            type="button"
+                            disabled={busyId === po.id}
+                            onClick={() => void handleDeleteOrder(po)}
+                            title="Delete order from database"
+                            aria-label={`Delete ${po.poNumber}`}
+                            className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer disabled:opacity-50"
+                          ><Trash2 className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>

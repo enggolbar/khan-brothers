@@ -474,6 +474,34 @@ export async function voidHeldSale(shopId: string, saleId: string): Promise<void
   }
 }
 
+export async function deleteSaleRecord(shopId: string, sale: Sale, productsMap: Map<string, Product>): Promise<void> {
+  const path = `shops/${shopId}/sales/${sale.id}`;
+  try {
+    const batch = writeBatch(db);
+    if (sale.status === 'completed') {
+      const restoreByProduct = new Map<string, number>();
+      for (const item of sale.items) {
+        const product = productsMap.get(item.productId);
+        if (!product) continue;
+        const ratio = item.unit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
+        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty / ratio);
+      }
+      for (const [productId, quantity] of restoreByProduct) {
+        const product = productsMap.get(productId);
+        if (!product) continue;
+        batch.update(doc(db, 'shops', shopId, 'products', productId), {
+          stock: Math.min(10000000, Number((product.stock + quantity).toFixed(4))),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    batch.delete(doc(db, 'shops', shopId, 'sales', sale.id));
+    await batch.commit();
+  } catch (error) {
+    handleDataError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function refundSaleAndRestock(
   shopId: string,
   sale: Sale,
@@ -487,15 +515,20 @@ export async function refundSaleAndRestock(
     updatedAt: serverTimestamp(),
   });
 
+  const restoreByProduct = new Map<string, number>();
   for (const item of sale.items) {
     const product = productsMap.get(item.productId);
-    if (product) {
-      const prodRef = doc(db, 'shops', shopId, 'products', product.id);
-      batch.update(prodRef, {
-        stock: Math.min(10000000, Math.round(product.stock + item.qty)),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    if (!product) continue;
+    const ratio = item.unit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
+    restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty / ratio);
+  }
+  for (const [productId, quantity] of restoreByProduct) {
+    const product = productsMap.get(productId);
+    if (!product) continue;
+    batch.update(doc(db, 'shops', shopId, 'products', productId), {
+      stock: Math.min(10000000, Number((product.stock + quantity).toFixed(4))),
+      updatedAt: serverTimestamp(),
+    });
   }
 
   try {

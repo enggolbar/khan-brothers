@@ -6,6 +6,7 @@ import {
   Download,
   Plus,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -23,8 +24,11 @@ import {
   addManualCustomerDue,
   addManualSupplierDue,
   collectCustomerDue,
+  deleteLedgerEntry,
   settleSupplierBalance,
+  deleteSupplier,
 } from '../services/operationsService';
+import { deleteCustomer } from '../services/posService';
 
 interface DueLedgerViewProps {
   shop: Shop;
@@ -105,6 +109,21 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const deleteLedgerRecord = async (entry: LedgerEntry) => {
+    const label = `${entry.reference || entry.partyName} ledger entry`;
+    if (!window.confirm(`Permanently delete ${label} from the database and adjust the party's due balance?`)) return;
+    try {
+      await deleteLedgerEntry(
+        shop.id,
+        entry,
+        customers.find((customer) => customer.id === entry.partyId) || null,
+        suppliers.find((supplier) => supplier.id === entry.partyId) || null
+      );
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not delete the ledger entry.');
+    }
+  };
 
   const showToast = (msg: string) => {
     setNotice(msg);
@@ -512,6 +531,10 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                             >
                               History
                             </button>}
+                            {!isSrPortal && <button type="button" title="Delete customer from database" aria-label={`Delete ${c.shopName || c.name}`} onClick={async () => {
+                              if (!window.confirm(`Permanently delete customer ${c.shopName || c.name} from the database?`)) return;
+                              try { await deleteCustomer(shop.id, c.id); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not delete customer.'); }
+                            }} className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-red-700 hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>}
                           </div>
                         </td>
                       </tr>
@@ -601,6 +624,10 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                           >
                             History
                           </button>
+                          <button type="button" title="Delete supplier from database" aria-label={`Delete ${s.company || s.name}`} onClick={async () => {
+                            if (!window.confirm(`Permanently delete supplier ${s.company || s.name} from the database?`)) return;
+                            try { await deleteSupplier(shop.id, s.id); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not delete supplier.'); }
+                          }} className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-red-700 hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>
                         </div>
                       </td>
                     </tr>
@@ -659,6 +686,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                       <th className="py-3 px-4">Mode &amp; Ref</th>
                       <th className="py-3 px-4 text-right">Due Added (+)</th>
                       <th className="py-3 px-4 text-right">Paid / Collected (-)</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -698,6 +726,9 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-emerald-700 tabular-nums">
                             {isCredit ? formatBDT(entry.amount) : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button type="button" title="Delete ledger entry from database" aria-label={`Delete ledger entry ${entry.reference || entry.partyName}`} onClick={() => void deleteLedgerRecord(entry)} className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md"><Trash2 className="w-4 h-4" /></button>
                           </td>
                         </tr>
                       );
