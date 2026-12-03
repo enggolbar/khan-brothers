@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   Barcode,
+  Download,
   Edit3,
   ImagePlus,
   PackagePlus,
   Plus,
+  Printer,
   Search,
   Trash2,
   X,
@@ -61,6 +63,11 @@ const EMPTY_FORM: ProductInput = {
   isActive: true,
 };
 const CUSTOM_CATEGORY_OPTION = '__add_custom_category__';
+
+const csvCell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[char] || char));
 
 export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) => {
   const [search, setSearch] = useState('');
@@ -141,6 +148,37 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
       );
     });
   }, [products, search, categoryFilter, stockFilter]);
+
+  const exportRunningStock = () => {
+    const headers = ['Product', 'Brand', 'SKU', 'Barcode', 'Category', 'Stock', 'Unit', 'Secondary unit', 'Secondary unit quantity per base unit', 'Cost per unit (BDT)', 'Running stock value at cost (BDT)', 'Selling price per unit (BDT)', 'Running stock retail value (BDT)', 'Reorder level', 'Stock status', 'Active'];
+    const rows = filtered.map((p) => [
+      p.name, p.brand || '', p.sku, p.barcode, p.category, p.stock, p.unit,
+      p.secondaryUnit || '', p.secondaryUnitQuantity || 0, p.costPrice,
+      p.costPrice * p.stock, p.sellingPrice, p.sellingPrice * p.stock,
+      p.reorderLevel, p.stock <= 0 ? 'Out of stock' : p.stock <= p.reorderLevel ? 'Low stock' : 'In stock',
+      p.isActive ? 'Yes' : 'No',
+    ]);
+    const costTotal = filtered.reduce((sum, p) => sum + p.costPrice * p.stock, 0);
+    const retailTotal = filtered.reduce((sum, p) => sum + p.sellingPrice * p.stock, 0);
+    const csv = [headers, ...rows, ['TOTAL', '', '', '', '', '', '', '', '', '', costTotal, '', retailTotal, '', '', '']]
+      .map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `running-stock-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const printRunningStock = () => {
+    const rows = filtered.map((p) => `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.brand || '—')}</td><td>${escapeHtml(p.sku)}</td><td>${escapeHtml(p.barcode)}</td><td>${escapeHtml(p.category)}</td><td class="num">${p.stock} ${escapeHtml(p.unit)}</td><td class="num">${p.costPrice.toFixed(2)}</td><td class="num">${(p.costPrice * p.stock).toFixed(2)}</td><td class="num">${p.sellingPrice.toFixed(2)}</td><td class="num">${(p.sellingPrice * p.stock).toFixed(2)}</td><td class="num">${p.reorderLevel} ${escapeHtml(p.unit)}</td><td>${p.stock <= 0 ? 'Out of stock' : p.stock <= p.reorderLevel ? 'Low stock' : 'In stock'}</td></tr>`).join('');
+    const costTotal = filtered.reduce((sum, p) => sum + p.costPrice * p.stock, 0);
+    const retailTotal = filtered.reduce((sum, p) => sum + p.sellingPrice * p.stock, 0);
+    const win = window.open('', '_blank');
+    if (!win) { window.alert('Allow pop-ups to print the running stock report.'); return; }
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Running Stock Report</title><style>@page{size:landscape;margin:12mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#172033}h1{font-size:20px;margin:0 0 5px}.meta{color:#64748b;margin-bottom:16px}.summary{display:flex;gap:28px;margin:0 0 14px;font-weight:bold}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#f1f5f9}.num{text-align:right;font-variant-numeric:tabular-nums}tfoot{font-weight:bold;background:#f8fafc}</style></head><body><h1>${escapeHtml(shop.name)} — Running Stock Report</h1><div class="meta">Generated: ${new Date().toLocaleString()} · ${filtered.length} products · Filters: ${escapeHtml(categoryFilter)}, ${stockFilter === 'all' ? 'All stock' : stockFilter === 'low' ? 'Low stock' : 'Out of stock'}${search.trim() ? ` · Search: ${escapeHtml(search.trim())}` : ''}</div><div class="summary"><span>Total stock value (cost): BDT ${formatBDT(costTotal, false)}</span><span>Total retail value: BDT ${formatBDT(retailTotal, false)}</span></div><table><thead><tr><th>Product</th><th>Brand</th><th>SKU</th><th>Barcode</th><th>Category</th><th>Running stock</th><th>Cost/unit (BDT)</th><th>Stock cost value (BDT)</th><th>Sell/unit (BDT)</th><th>Retail value (BDT)</th><th>Reorder at</th><th>Status</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="7">Filtered total (${filtered.length} products)</td><td class="num">${costTotal.toFixed(2)}</td><td></td><td class="num">${retailTotal.toFixed(2)}</td><td colspan="2"></td></tr></tfoot></table><script>window.onload=()=>window.print()</script></body></html>`);
+    win.document.close();
+  };
 
   const openCreateModal = () => {
     setEditingProduct(null);
@@ -288,7 +326,23 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
             Manage SKUs, GS1 894 barcodes, and stock levels in BDT.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={exportRunningStock}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Download Report</span>
+          </button>
+          <button
+            type="button"
+            onClick={printRunningStock}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print Report</span>
+          </button>
           <button
             type="button"
             onClick={() => setManageCategoriesOpen(true)}

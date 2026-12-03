@@ -489,6 +489,18 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
             </div>
           ))
         )}
+        <div className="px-4 py-3">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileCartOpen(false);
+              window.setTimeout(() => searchInputRef.current?.focus(), 0);
+            }}
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-emerald-300 bg-emerald-50 text-sm font-semibold text-emerald-800"
+          >
+            <Plus className="h-4 w-4" /> Add product
+          </button>
+        </div>
       </div>
 
       {/* Totals & Payment Controls */}

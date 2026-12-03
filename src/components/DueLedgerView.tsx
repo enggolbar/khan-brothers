@@ -14,6 +14,8 @@ import {
   type LedgerEntryType,
   type LedgerPaymentMethod,
   type Shop,
+  type SrOrder,
+  type StaffMember,
   type Supplier,
   formatBDT,
 } from '../types/pos';
@@ -29,6 +31,8 @@ interface DueLedgerViewProps {
   customers: Customer[];
   suppliers: Supplier[];
   ledgerEntries: LedgerEntry[];
+  staff: StaffMember[];
+  srOrders: SrOrder[];
   isSrPortal?: boolean;
 }
 
@@ -53,18 +57,42 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
   customers,
   suppliers,
   ledgerEntries,
+  staff,
+  srOrders,
   isSrPortal = false,
 }) => {
   const [tab, setTab] = useState<'customers' | 'suppliers' | 'statement'>('customers');
   const [search, setSearch] = useState('');
   const [onlyWithDue, setOnlyWithDue] = useState(false);
   const [marketFilter, setMarketFilter] = useState('all');
+  const [srFilter, setSrFilter] = useState('all');
   const [statementPartyFilter, setStatementPartyFilter] = useState<string>('all');
 
   const markets = useMemo(
     () => [...new Set(customers.map((c) => c.marketArea?.trim()).filter((market): market is string => Boolean(market)))].sort((a, b) => a.localeCompare(b)),
     [customers]
   );
+  const srOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    staff.filter((member) => member.role === 'sr').forEach((member) => byId.set(member.id, member.name));
+    srOrders.forEach((order) => {
+      if (order.srId && order.srName) byId.set(order.srId, order.srName);
+      else if (!order.srId && order.srName) byId.set(`name:${order.srName}`, order.srName);
+    });
+    return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [staff, srOrders]);
+
+  const customerIdsForSr = useMemo(() => {
+    if (srFilter === 'all') return null;
+    const selected = srOptions.find((sr) => sr.id === srFilter);
+    const ids = new Set<string>();
+    srOrders.forEach((order) => {
+      if (order.srId === srFilter || (!order.srId && `name:${order.srName}` === srFilter) || (selected && order.srName === selected.name)) {
+        if (order.customerId) ids.add(order.customerId);
+      }
+    });
+    return ids;
+  }, [srFilter, srOptions, srOrders]);
 
   const [actionModal, setActionModal] = useState<{
     mode: 'collect_customer' | 'add_customer_due' | 'pay_supplier' | 'add_supplier_due';
@@ -113,6 +141,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
     return customers
       .filter((c) => {
         if (marketFilter !== 'all' && c.marketArea?.trim() !== marketFilter) return false;
+        if (customerIdsForSr && !customerIdsForSr.has(c.id)) return false;
         if (onlyWithDue && Number(c.balanceDue || 0) <= 0) return false;
         if (!q) return true;
         return (
@@ -123,7 +152,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
         );
       })
       .sort((a, b) => Number(b.balanceDue || 0) - Number(a.balanceDue || 0));
-  }, [customers, search, onlyWithDue, marketFilter]);
+  }, [customers, search, onlyWithDue, marketFilter, customerIdsForSr]);
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -146,6 +175,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
     const q = search.trim().toLowerCase();
     const customerMarkets = new Map(customers.map((customer) => [customer.id, customer.marketArea?.trim() || '']));
     return ledgerEntries.filter((entry) => {
+      if (customerIdsForSr && (entry.partyType !== 'customer' || !customerIdsForSr.has(entry.partyId))) return false;
       if (marketFilter !== 'all') {
         if (entry.partyType !== 'customer' || customerMarkets.get(entry.partyId) !== marketFilter) return false;
       }
@@ -166,7 +196,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
         entry.notes.toLowerCase().includes(q)
       );
     });
-  }, [ledgerEntries, statementPartyFilter, search, marketFilter, customers]);
+  }, [ledgerEntries, statementPartyFilter, search, marketFilter, customers, customerIdsForSr]);
 
   const marketSupplierDueCount = filteredSuppliers.filter((s) => s.balanceDue > 0).length;
 
@@ -367,6 +397,16 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
           >
             <option value="all">All Markets</option>
             {markets.map((market) => <option key={market} value={market}>{market}</option>)}
+          </select>
+          <label className="sr-only" htmlFor="ledger-sr-filter">Filter by SR</label>
+          <select
+            id="ledger-sr-filter"
+            value={srFilter}
+            onChange={(e) => setSrFilter(e.target.value)}
+            className="min-h-[38px] max-w-[150px] px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700"
+          >
+            <option value="all">All SRs</option>
+            {srOptions.map((sr) => <option key={sr.id} value={sr.id}>{sr.name}</option>)}
           </select>
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />

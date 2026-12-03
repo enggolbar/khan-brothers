@@ -1067,6 +1067,8 @@ export default function App() {
               customers={customers}
               suppliers={suppliers}
               ledgerEntries={ledgerEntries}
+              staff={staff}
+              srOrders={srOrders}
               isSrPortal={user.role==='sr'}
             />
           )}
