@@ -16,6 +16,7 @@ interface ReceiptModalProps {
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose }) => {
   const [copied, setCopied] = useState(false);
+  const [printTypeOpen, setPrintTypeOpen] = useState(false);
   const paymentLabel =
     PAYMENT_METHODS.find((m) => m.id === sale.paymentMethod)?.label || sale.paymentMethod;
 
@@ -29,6 +30,19 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
     </style></head><body><main class="sheet"><div class="rule"></div><header class="head"><div class="brand"><img src="${window.location.origin}/assets/aistudio/M_S_Khan_Brothers_Gold-Blue_Badge_cceec1db.png" alt=""><div><h1>${escapeHtml(shop.name)}</h1><div class="muted">${escapeHtml(sale.branchName || shop.branchName)}${shop.address ? `<br>${escapeHtml(shop.address)}` : ''}${shop.phone ? `<br>Tel: ${escapeHtml(shop.phone)}` : ''}</div></div></div><div class="title"><h2>Invoice</h2><b>${escapeHtml(sale.invoiceNumber)}</b><div class="muted">${escapeHtml(formatDateTimeBD(sale.createdAt))}</div></div></header><section class="meta"><div class="box"><h3>BILL TO</h3><strong>${escapeHtml(sale.customerName || 'Walk-in Customer')}</strong>${sale.customerPhone ? `<br>${escapeHtml(sale.customerPhone)}` : ''}</div><div class="box"><h3>TRANSACTION DETAILS</h3><div class="row"><span>Invoice No.</span><b>${escapeHtml(sale.invoiceNumber)}</b></div><div class="row"><span>Cashier</span><span>${escapeHtml(sale.cashierName)}</span></div><div class="row"><span>Payment</span><span>${escapeHtml(paymentLabel)}</span></div>${sale.paymentRef ? `<div class="row"><span>Reference</span><span>${escapeHtml(sale.paymentRef)}</span></div>` : ''}</div></section><table><thead><tr><th>#</th><th>Description</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table><section class="totals"><div><span>Subtotal</span><b>${money(sale.subtotal)}</b></div>${sale.discountAmount > 0 ? `<div><span>Discount</span><b>− ${money(sale.discountAmount)}</b></div>` : ''}<div class="grand"><span>NET PAYABLE</span><b>${money(sale.totalAmount)}</b></div><div><span>Amount Paid</span><b>${money(sale.paidAmount)}</b></div>${dueAmount > 0 ? `<div><span>Balance Due</span><b>${money(dueAmount)}</b></div>` : ''}${sale.changeAmount > 0 ? `<div><span>Change</span><b>${money(sale.changeAmount)}</b></div>` : ''}</section>${shop.receiptFooter ? `<section class="notes"><strong>Notes</strong><br>${escapeHtml(shop.receiptFooter)}</section>` : ''}<section class="sign"><div>Authorized Signature</div><div>Received By</div></section><footer class="foot">${escapeHtml(shop.name)} · ${escapeHtml(sale.branchName || shop.branchName)} · ${escapeHtml(sale.invoiceNumber)}</footer></main><script>window.onload=()=>window.print()</script></body></html>`;
     const win = window.open('', '_blank');
     if (!win) { window.alert('Allow pop-ups to print or save the invoice as PDF.'); return; }
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const handlePrintThermal = () => {
+    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
+    const money = (value: number) => formatBDT(value);
+    const rows = sale.items.map((item) => `<div class="item"><div class="name">${escapeHtml(item.name)}</div><div class="detail"><span>${item.qty} × ${money(item.unitPrice)}</span><span>${money(item.lineTotal)}</span></div>${item.barcode ? `<div class="muted">${escapeHtml(item.barcode)}</div>` : ''}</div>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${escapeHtml(sale.invoiceNumber)}</title><style>
+      @page{size:80mm auto;margin:3mm}*{box-sizing:border-box}body{width:74mm;margin:0 auto;color:#111;font:12px Arial,sans-serif}.center{text-align:center}.logo{width:42px;height:42px;object-fit:contain;margin:0 auto 5px}.shop{font-size:16px;font-weight:bold;text-transform:uppercase}.muted{color:#555;font-size:10px;margin-top:3px}.rule{border:0;border-top:1px dashed #555;margin:9px 0}.row,.detail{display:flex;justify-content:space-between;gap:8px;margin:4px 0}.item{padding:5px 0;border-bottom:1px dashed #aaa}.name{font-weight:bold}.detail{font-size:11px}.total{font-weight:bold;font-size:14px}.barcode{font-family:monospace;letter-spacing:2px;font-size:12px;margin-top:6px;word-break:break-all}@media print{body{width:auto}}
+      </style></head><body><header class="center"><img class="logo" src="${window.location.origin}/assets/aistudio/M_S_Khan_Brothers_Gold-Blue_Badge_cceec1db.png"><div class="shop">${escapeHtml(shop.name)}</div><div class="muted">${escapeHtml(sale.branchName || shop.branchName)}</div>${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}${shop.phone ? `<div class="muted">Tel: ${escapeHtml(shop.phone)}</div>` : ''}</header><hr class="rule"><div class="row"><b>Invoice</b><b>${escapeHtml(sale.invoiceNumber)}</b></div><div class="row"><span>Date</span><span>${escapeHtml(formatDateTimeBD(sale.createdAt))}</span></div><div class="row"><span>Cashier</span><span>${escapeHtml(sale.cashierName)}</span></div><div class="row"><span>Customer</span><span>${escapeHtml(sale.customerName || 'Walk-in Customer')}</span></div>${sale.customerPhone ? `<div class="row"><span>Phone</span><span>${escapeHtml(sale.customerPhone)}</span></div>` : ''}<hr class="rule">${rows}<hr class="rule"><div class="row"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>${sale.discountAmount > 0 ? `<div class="row"><span>Discount</span><span>− ${money(sale.discountAmount)}</span></div>` : ''}<div class="row total"><span>NET PAYABLE</span><span>${money(sale.totalAmount)}</span></div><div class="row"><span>Payment</span><span>${escapeHtml(paymentLabel)}</span></div><div class="row"><span>Amount paid</span><span>${money(sale.paidAmount)}</span></div>${Number(sale.dueAmount || 0) > 0 ? `<div class="row"><span>Balance due</span><span>${money(Number(sale.dueAmount))}</span></div>` : ''}${sale.changeAmount > 0 ? `<div class="row"><span>Change</span><span>${money(sale.changeAmount)}</span></div>` : ''}${sale.paymentRef ? `<div class="row"><span>Reference</span><span>${escapeHtml(sale.paymentRef)}</span></div>` : ''}${shop.receiptFooter ? `<hr class="rule"><div class="center">${escapeHtml(shop.receiptFooter)}</div>` : ''}<hr class="rule"><footer class="center muted">Thank you for shopping with us<div class="barcode">${escapeHtml(sale.invoiceNumber)}</div></footer><script>window.onload=()=>{window.focus();window.print()}</script></body></html>`;
+    const win = window.open('', '_blank');
+    if (!win) { window.alert('Allow pop-ups to print the thermal receipt.'); return; }
     win.document.write(html);
     win.document.close();
   };
@@ -242,14 +256,35 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
           </button>
           <button
             type="button"
-            onClick={handlePrintInvoice}
+            onClick={() => setPrintTypeOpen(true)}
             className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Print / Save A4 PDF</span>
+            <span>Print</span>
           </button>
         </div>
       </div>
+      {printTypeOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-4" role="dialog" aria-modal="true" aria-label="Select print type">
+          <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">প্রিন্টের ধরন নির্বাচন করুন</h3>
+                <p className="mt-1 text-xs text-slate-500">A4 ইনভয়েস অথবা থার্মাল POS রিসিট প্রিন্ট করুন।</p>
+              </div>
+              <button type="button" onClick={() => setPrintTypeOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button type="button" onClick={() => { setPrintTypeOpen(false); handlePrintInvoice(); }} className="flex min-h-20 flex-col items-start justify-center rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-600 hover:bg-emerald-50">
+                <span className="text-sm font-semibold text-slate-900">A4 Invoice</span><span className="mt-1 text-xs text-slate-500">পূর্ণাঙ্গ ইনভয়েস / PDF</span>
+              </button>
+              <button type="button" onClick={() => { setPrintTypeOpen(false); handlePrintThermal(); }} className="flex min-h-20 flex-col items-start justify-center rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-600 hover:bg-emerald-50">
+                <span className="text-sm font-semibold text-slate-900">Thermal POS Receipt</span><span className="mt-1 text-xs text-slate-500">80mm থার্মাল প্রিন্টার</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
