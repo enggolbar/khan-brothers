@@ -14,7 +14,6 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { BANGLADESH_GROCERY_BRANDS, brandLogoUrl as getCatalogBrandLogo } from '../data/bangladeshBrands';
 import { BrandLogo } from './BrandLogo';
 import {
   PAYMENT_METHODS,
@@ -110,7 +109,6 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
   }, [activeProducts, searchQuery, selectedCategory]);
 
   const brandFolders = useMemo(() => {
-    const knownLogoByName = new Map(BANGLADESH_GROCERY_BRANDS.map((brand) => [brand.name.toLocaleLowerCase(), getCatalogBrandLogo(brand.domain)]));
     const folders = new Map<string, { name: string; products: Product[]; logoDataUrl?: string; logoUrl?: string }>();
     for (const product of filteredProducts) {
       const name = product.brand?.trim() || 'Unbranded';
@@ -119,7 +117,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
         name,
         products: [],
         logoDataUrl: product.brandLogoDataUrl,
-        logoUrl: product.brandLogoUrl || knownLogoByName.get(key),
+        logoUrl: product.brandLogoUrl,
       };
       folder.products.push(product);
       folder.logoDataUrl ||= product.brandLogoDataUrl;

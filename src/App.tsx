@@ -241,6 +241,7 @@ export default function App() {
 
   const [shops, setShops] = useState<Shop[]>([]);
   const [categoryConfig, setCategoryConfig] = useState<{ shopId: string; categories: string[] } | null>(null);
+  const [brandConfig, setBrandConfig] = useState<{ shopId: string; brands: { name: string; logoUrl?: string; logoDataUrl?: string }[] } | null>(null);
   const [shopsLoaded, setShopsLoaded] = useState(false);
   const [activeShopId, setActiveShopId] = useState<string>('');
   const [activeBranchId, setActiveBranchId] = useState<string>('');
@@ -561,6 +562,7 @@ export default function App() {
 
   useEffect(() => {
     setCategoryConfig(null);
+    setBrandConfig(null);
     if (!authReady || !user || !activeShopId || user.role === 'super_admin' || isAdminRoute) return;
     return onSnapshot(
       collection(db, `shops/${activeShopId}/settings`),
@@ -568,6 +570,9 @@ export default function App() {
         const config = snap.docs.find((item) => item.id === 'productCategories');
         const categories = config?.data().productCategories;
         setCategoryConfig({ shopId: activeShopId, categories: Array.isArray(categories) ? categories : [] });
+        const brandDoc = snap.docs.find((item) => item.id === 'productBrands');
+        const brands = brandDoc?.data().productBrands;
+        setBrandConfig({ shopId: activeShopId, brands: Array.isArray(brands) ? brands : [] });
       },
       (error) => console.error('Could not load product categories:', error)
     );
@@ -578,10 +583,10 @@ export default function App() {
       const shop = shops.find((s) => s.id === activeShopId);
       if (!shop) return null;
       return categoryConfig?.shopId === activeShopId
-        ? { ...shop, productCategories: categoryConfig.categories }
-        : shop;
+        ? { ...shop, productCategories: categoryConfig.categories, ...(brandConfig?.shopId === activeShopId ? { productBrands: brandConfig.brands } : {}) }
+        : brandConfig?.shopId === activeShopId ? { ...shop, productBrands: brandConfig.brands } : shop;
     },
-    [shops, activeShopId, categoryConfig]
+    [shops, activeShopId, categoryConfig, brandConfig]
   );
 
   // Auto-update previously generated placeholder shop to M/S Khan Brothers (Rangamati)

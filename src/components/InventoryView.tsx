@@ -12,7 +12,6 @@ import {
   X,
   Tags,
 } from 'lucide-react';
-import { BANGLADESH_GROCERY_BRANDS, brandLogoUrl as getCatalogBrandLogo } from '../data/bangladeshBrands';
 import { BrandLogo } from './BrandLogo';
 import {
   PRODUCT_CATEGORIES,
@@ -27,6 +26,7 @@ import {
   seedStarterCatalog,
   upsertProduct,
   updateShopProductCategories,
+  updateShopProductBrands,
   type ProductInput,
 } from '../services/posService';
 
@@ -86,6 +86,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [savingCategories, setSavingCategories] = useState(false);
+  const [savingBrands, setSavingBrands] = useState(false);
 
   const categories = useMemo(() => {
     if (shop.productCategories) return shop.productCategories;
@@ -96,22 +97,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   }, [products, shop.productCategories]);
   const brandOptions = useMemo(() => {
     const brands = new Map<string, BrandOption>();
-    for (const brand of BANGLADESH_GROCERY_BRANDS) {
-      brands.set(brand.name.toLocaleLowerCase(), { name: brand.name, logoUrl: getCatalogBrandLogo(brand.domain) });
-    }
-    for (const product of products) {
-      const name = product.brand?.trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase();
-      const current = brands.get(key);
-      brands.set(key, {
-        name: current?.name || name,
-        logoUrl: product.brandLogoUrl || current?.logoUrl,
-        logoDataUrl: product.brandLogoDataUrl || current?.logoDataUrl,
-      });
+    if (shop.productBrands) {
+      for (const brand of shop.productBrands) brands.set(brand.name.toLocaleLowerCase(), brand);
+    } else {
+      for (const product of products) {
+        const name = product.brand?.trim();
+        if (name) brands.set(name.toLocaleLowerCase(), { name, logoUrl: product.brandLogoUrl, logoDataUrl: product.brandLogoDataUrl });
+      }
     }
     return Array.from(brands.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [products]);
+  }, [products, shop.productBrands]);
 
   const metrics = useMemo(() => {
     let costValue = 0;
@@ -257,6 +252,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
     }
   };
 
+  const saveBrand = async (brand: BrandOption) => {
+    const next = [...brandOptions.filter((item) => item.name.toLocaleLowerCase() !== brand.name.toLocaleLowerCase()), brand];
+    setSavingBrands(true);
+    try { await updateShopProductBrands(shop.id, next); } finally { setSavingBrands(false); }
+  };
+
+  const removeBrand = async (brand: BrandOption) => {
+    if (savingBrands) return;
+    setSavingBrands(true);
+    try {
+      await updateShopProductBrands(shop.id, brandOptions.filter((item) => item.name !== brand.name));
+      if (form.brand === brand.name) setForm({ ...form, brand: '', brandLogoDataUrl: '', brandLogoUrl: '' });
+    } finally { setSavingBrands(false); }
+  };
+
   const handleProductImage = async (file?: File) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -350,6 +360,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
           >
             <Tags className="w-4 h-4" />
             <span>Categories</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBrandPickerOpen(true)}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap cursor-pointer"
+          >
+            <Tags className="w-4 h-4" />
+            <span>Brands</span>
           </button>
           {products.length === 0 && (
             <button
@@ -945,7 +963,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
         <BrandPickerModal
           brands={brandOptions}
           onClose={() => setBrandPickerOpen(false)}
+          onDelete={(brand) => void removeBrand(brand)}
+          saving={savingBrands}
           onSelect={(brand) => {
+            void saveBrand(brand);
             setForm((current) => ({
               ...current,
               brand: brand.name,
@@ -1044,12 +1065,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
 interface BrandPickerModalProps {
   brands: BrandOption[];
   onClose: () => void;
+  onDelete: (brand: BrandOption) => void;
+  saving: boolean;
   onSelect: (brand: BrandOption) => void;
 }
 
-const BrandPickerModal: React.FC<BrandPickerModalProps> = ({ brands, onClose, onSelect }) => {
+const BrandPickerModal: React.FC<BrandPickerModalProps> = ({ brands, onClose, onDelete, saving, onSelect }) => {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [brandName, setBrandName] = useState('');
   const [logoDataUrl, setLogoDataUrl] = useState('');
   const [logoError, setLogoError] = useState('');
@@ -1107,9 +1131,10 @@ const BrandPickerModal: React.FC<BrandPickerModalProps> = ({ brands, onClose, on
         </div>
         <div className="space-y-3 border-b border-slate-100 p-4">
           <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ব্র্যান্ডের নাম লিখে খুঁজুন…" className="min-h-[42px] w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#0756A5]" />
-          <button type="button" onClick={() => setAdding((value) => !value)} className="min-h-[40px] rounded-xl border border-dashed border-[#0756A5]/40 bg-blue-50 px-3 text-xs font-semibold text-[#0756A5] hover:bg-blue-100">
-            {adding ? 'ব্র্যান্ড তালিকা থেকে নির্বাচন' : '+ তালিকায় নেই? নতুন ব্র্যান্ড ও লোগো যোগ করুন'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setAdding((value) => !value)} className="min-h-[40px] rounded-xl border border-dashed border-[#0756A5]/40 bg-blue-50 px-3 text-xs font-semibold text-[#0756A5] hover:bg-blue-100">{adding ? 'Back to brands' : '+ Add new brand'}</button>
+            <button type="button" onClick={() => { setAdding(false); setManaging((value) => !value); }} className="min-h-[40px] rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700">{managing ? 'Done' : 'Manage brands'}</button>
+          </div>
         </div>
         {adding ? (
           <form onSubmit={submitNewBrand} className="space-y-4 overflow-y-auto p-5">
@@ -1134,10 +1159,13 @@ const BrandPickerModal: React.FC<BrandPickerModalProps> = ({ brands, onClose, on
         ) : (
           <div className="grid grid-cols-2 gap-2 overflow-y-auto p-4 sm:grid-cols-3">
             {filtered.map((brand) => (
-              <button key={brand.name} type="button" onClick={() => onSelect(brand)} className="flex min-h-[62px] items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 text-left hover:border-[#0756A5]/50 hover:bg-blue-50">
-                <BrandLogo name={brand.name} imageDataUrl={brand.logoDataUrl} logoUrl={brand.logoUrl} className="h-10 w-10" />
-                <span className="truncate text-xs font-semibold text-slate-800">{brand.name}</span>
-              </button>
+              <div key={brand.name} className="flex min-h-[62px] items-center gap-1 rounded-xl border border-slate-200 p-2">
+                <button type="button" disabled={managing} onClick={() => onSelect(brand)} className="flex min-w-0 flex-1 items-center gap-2.5 p-1 text-left hover:bg-blue-50 disabled:cursor-default">
+                  <BrandLogo name={brand.name} imageDataUrl={brand.logoDataUrl} logoUrl={brand.logoUrl} className="h-10 w-10" />
+                  <span className="truncate text-xs font-semibold text-slate-800">{brand.name}</span>
+                </button>
+                {managing && <button type="button" disabled={saving} onClick={() => onDelete(brand)} className="rounded-md p-2 text-red-600 hover:bg-red-50 disabled:opacity-50" title="Delete brand" aria-label={`Delete ${brand.name}`}><Trash2 className="h-4 w-4" /></button>}
+              </div>
             ))}
             {filtered.length === 0 && <p className="col-span-full py-8 text-center text-sm text-slate-500">কোনো ব্র্যান্ড মেলেনি। উপরের বাটনে নতুন ব্র্যান্ড যোগ করুন।</p>}
           </div>

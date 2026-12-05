@@ -642,6 +642,22 @@ export async function updateShopProductCategories(shopId: string, categories: st
   }
 }
 
+export async function updateShopProductBrands(shopId: string, brands: { name: string; logoUrl?: string; logoDataUrl?: string }[]): Promise<void> {
+  const cleanBrands = Array.from(new Map(brands.map((brand) => [sanitizeStr(brand.name, 80).toLocaleLowerCase(), {
+    name: sanitizeStr(brand.name, 80),
+    logoUrl: typeof brand.logoUrl === 'string' && brand.logoUrl.startsWith('https://www.google.com/s2/favicons?') ? brand.logoUrl.slice(0, 300) : '',
+    logoDataUrl: typeof brand.logoDataUrl === 'string' && brand.logoDataUrl.startsWith('data:image/') && brand.logoDataUrl.length <= 80000 ? brand.logoDataUrl : '',
+  }])).values()).filter((brand) => brand.name);
+  try {
+    await setDoc(doc(db, 'shops', shopId, 'settings', 'productBrands'), {
+      productBrands: cleanBrands,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleDataError(error, OperationType.UPDATE, `shops/${shopId}/settings/productBrands`);
+  }
+}
+
 export async function addShopMarketRoute(shopId: string, currentRoutes: string[], routeName: string): Promise<string[]> {
   const cleanName = sanitizeStr(routeName, 120);
   if (!cleanName) throw new Error('Enter a market route name.');

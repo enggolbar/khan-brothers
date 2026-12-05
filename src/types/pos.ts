@@ -49,6 +49,7 @@ export interface Shop {
   receiptFooter: string;
   marketRoutes?: string[];
   productCategories?: string[];
+  productBrands?: { name: string; logoUrl?: string; logoDataUrl?: string }[];
   plan: PlanId;
   currency: 'BDT';
   invoiceCounter: number;
