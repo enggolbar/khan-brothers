@@ -85,6 +85,8 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [savingRetailer, setSavingRetailer] = useState(false);
 
   const [pickerProductId, setPickerProductId] = useState('');
+  const [productSearch, setProductSearch] = useState('');
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pickerUnit, setPickerUnit] = useState('');
   const [pickerQty, setPickerQty] = useState('1');
   const [pickerPrice, setPickerPrice] = useState('');
@@ -114,6 +116,15 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     for (const p of products) map.set(p.id, p);
     return map;
   }, [products]);
+
+  const matchingProducts = useMemo(() => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    const matches = query
+      ? products.filter((product) => [product.name, product.sku, product.barcode, product.brand, product.category]
+          .some((value) => value?.toLocaleLowerCase().includes(query)))
+      : products;
+    return matches.slice(0, 60);
+  }, [products, productSearch]);
 
   const customersMap = useMemo(() => {
     const map = new Map<string, Customer>();
@@ -258,6 +269,8 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === initialRoute)?.id || '');
     setOrderItems([]);
     setPickerProductId(products[0]?.id || '');
+    setProductSearch(products[0]?.name || '');
+    setProductPickerOpen(false);
     setPickerUnit(products[0]?.unit || '');
     setPickerQty('1');
     setPickerPrice(products[0] ? String(products[0].sellingPrice) : '');
@@ -284,8 +297,12 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     setPickerProductId(prodId);
     const p = productsMap.get(prodId);
     if (p) {
+      setProductSearch(p.name);
+      setProductPickerOpen(false);
       setPickerUnit(p.unit);
       setPickerPrice(String(p.sellingPrice));
+    } else {
+      setProductSearch('');
     }
   };
 
@@ -1013,18 +1030,62 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
                 <p className="text-xs font-semibold text-slate-700">Add Distribution Items</p>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <select
-                    value={pickerProductId}
-                    onChange={(e) => handleProductPickChange(e.target.value)}
-                    className="sm:col-span-5 min-h-[40px] px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg"
-                  >
-                    <option value="">Select Product SKU...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} (Stock: {p.stock} {p.unit} · ৳{p.sellingPrice})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="sm:col-span-5 relative">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        role="combobox"
+                        aria-label="Search products by name, SKU, barcode, brand, or category"
+                        aria-expanded={productPickerOpen}
+                        aria-controls="sr-product-search-results"
+                        aria-autocomplete="list"
+                        value={productSearch}
+                        onFocus={() => setProductPickerOpen(true)}
+                        onChange={(e) => {
+                          setProductSearch(e.target.value);
+                          setPickerProductId('');
+                          setProductPickerOpen(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setProductPickerOpen(false);
+                          if (e.key === 'Enter' && productPickerOpen && matchingProducts[0]) {
+                            e.preventDefault();
+                            handleProductPickChange(matchingProducts[0].id);
+                          }
+                        }}
+                        placeholder="Search product name, SKU or barcode..."
+                        className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    {productPickerOpen && (
+                      <>
+                        <button type="button" aria-label="Close product search results" className="fixed inset-0 z-20 cursor-default" onClick={() => setProductPickerOpen(false)} />
+                        <div id="sr-product-search-results" role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
+                          {matchingProducts.length ? matchingProducts.map((product) => (
+                            <button
+                              key={product.id}
+                              type="button"
+                              role="option"
+                              aria-selected={pickerProductId === product.id}
+                              onClick={() => handleProductPickChange(product.id)}
+                              className="flex w-full items-start justify-between gap-3 rounded-md px-2.5 py-2 text-left hover:bg-emerald-50 focus:bg-emerald-50 focus:outline-none"
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs font-medium text-slate-800">{product.name}</span>
+                                <span className="block truncate text-[10px] text-slate-500">{product.sku || product.barcode || product.category || 'Product'}</span>
+                              </span>
+                              <span className="shrink-0 text-right text-[10px] text-slate-500">Stock: {product.stock} {product.unit}<span className="block font-semibold text-slate-700">৳{product.sellingPrice}</span></span>
+                            </button>
+                          )) : <p className="px-3 py-4 text-center text-xs text-slate-500">No matching products found</p>}
+                          {matchingProducts.length > 0 && products.filter((product) => {
+                            const query = productSearch.trim().toLocaleLowerCase();
+                            return !query || [product.name, product.sku, product.barcode, product.brand, product.category].some((value) => value?.toLocaleLowerCase().includes(query));
+                          }).length > matchingProducts.length && <p className="px-3 py-2 text-center text-[10px] text-slate-500">Showing first 60 results. Type more to narrow your search.</p>}
+                        </div>
+                      </>
+                    )}
+                  </div>
                   {(() => {
                     const selectedProduct = productsMap.get(pickerProductId);
                     return selectedProduct?.secondaryUnit ? (
