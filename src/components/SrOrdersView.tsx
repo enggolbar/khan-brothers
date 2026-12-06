@@ -121,6 +121,11 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     return map;
   }, [customers]);
 
+  const routeCustomers = useMemo(
+    () => customers.filter((customer) => customer.marketArea?.trim() === routeArea),
+    [customers, routeArea]
+  );
+
   const showToast = (msg: string) => {
     setNotice(msg);
     window.setTimeout(() => {
@@ -249,7 +254,8 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     setSelectedSrId(defaultSr ? defaultSr.id : '');
     setCustomSrName(defaultSr ? defaultSr.name : '');
     setRouteArea(defaultSr?.routeArea || RANGAMATI_ROUTES[0]);
-    setSelectedCustomerId(customers[0]?.id || '');
+    const initialRoute = defaultSr?.routeArea || RANGAMATI_ROUTES[0];
+    setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === initialRoute)?.id || '');
     setOrderItems([]);
     setPickerProductId(products[0]?.id || '');
     setPickerUnit(products[0]?.unit || '');
@@ -267,7 +273,10 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     const found = srStaff.find((s) => s.id === srId);
     if (found) {
       setCustomSrName(found.name);
-      if (found.routeArea) setRouteArea(found.routeArea);
+      if (found.routeArea) {
+        setRouteArea(found.routeArea);
+        setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === found.routeArea)?.id || '');
+      }
     }
   };
 
@@ -900,7 +909,11 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     <select
                     disabled={isSrPortal}
                     value={routeArea}
-                    onChange={(e) => setRouteArea(e.target.value)}
+                    onChange={(e) => {
+                      const nextRoute = e.target.value;
+                      setRouteArea(nextRoute);
+                      setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === nextRoute)?.id || '');
+                    }}
                     className="w-full min-h-[42px] px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
                   >
                     {RANGAMATI_ROUTES.map((r) => (
@@ -953,7 +966,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                   className="w-full min-h-[42px] px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
                 >
                   <option value="">-- Select Retailer Shop / Customer --</option>
-                  {customers.map((c) => (
+                  {routeCustomers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.shopName ? `${c.shopName} (${c.name})` : c.name} · {c.phone}
                       {c.balanceDue ? ` · Due ${formatBDT(c.balanceDue, false)}` : ''}
