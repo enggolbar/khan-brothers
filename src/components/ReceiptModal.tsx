@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
 import { Check, Copy, Printer, X } from 'lucide-react';
+import type { BluetoothDevice } from '@e-is/capacitor-bluetooth-serial';
+import {
+  connectBluetoothPrinter,
+  findBluetoothPrinters,
+  getSavedPrinterAddress,
+  printReceiptDirect,
+  supportsDirectBluetoothPrint,
+} from '../services/bluetoothReceiptPrinter';
 import {
   PAYMENT_METHODS,
   type Sale,
@@ -17,8 +25,59 @@ interface ReceiptModalProps {
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose }) => {
   const [copied, setCopied] = useState(false);
   const [printTypeOpen, setPrintTypeOpen] = useState(false);
+  const [bluetoothSetupOpen, setBluetoothSetupOpen] = useState(false);
+  const [printerDevices, setPrinterDevices] = useState<BluetoothDevice[]>([]);
+  const [printerBusy, setPrinterBusy] = useState(false);
+  const [printerError, setPrinterError] = useState('');
   const paymentLabel =
     PAYMENT_METHODS.find((m) => m.id === sale.paymentMethod)?.label || sale.paymentMethod;
+
+  const scanBluetoothPrinters = async () => {
+    setPrinterBusy(true);
+    setPrinterError('');
+    try {
+      setPrinterDevices(await findBluetoothPrinters());
+      setBluetoothSetupOpen(true);
+    } catch (error) {
+      setPrinterError(error instanceof Error ? error.message : 'Bluetooth device খুঁজে পাওয়া যায়নি।');
+    } finally {
+      setPrinterBusy(false);
+    }
+  };
+
+  const printOverBluetooth = async (address: string) => {
+    setPrinterBusy(true);
+    setPrinterError('');
+    try {
+      await connectBluetoothPrinter(address);
+      await printReceiptDirect(address, sale, shop);
+      setBluetoothSetupOpen(false);
+      setPrintTypeOpen(false);
+    } catch (error) {
+      setPrinterError(error instanceof Error ? error.message : 'Bluetooth প্রিন্ট ব্যর্থ হয়েছে।');
+    } finally {
+      setPrinterBusy(false);
+    }
+  };
+
+  const handleDirectPrint = async () => {
+    const savedAddress = getSavedPrinterAddress();
+    if (!savedAddress) {
+      await scanBluetoothPrinters();
+      return;
+    }
+    setPrinterBusy(true);
+    setPrinterError('');
+    try {
+      await printReceiptDirect(savedAddress, sale, shop);
+      setPrintTypeOpen(false);
+    } catch (error) {
+      setPrinterError(error instanceof Error ? error.message : 'প্রিন্টার সংযোগ করা যায়নি।');
+      await scanBluetoothPrinters();
+    } finally {
+      setPrinterBusy(false);
+    }
+  };
 
   const handlePrintInvoice = () => {
     const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
@@ -274,6 +333,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
               </div>
               <button type="button" onClick={() => setPrintTypeOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
+            {bluetoothSetupOpen ? (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-600">Bluetooth চালু রাখুন এবং RP328-কে ফোনের Bluetooth settings থেকে pair করুন। এরপর নিচে printer বেছে নিন।</p>
+                <button type="button" disabled={printerBusy} onClick={() => void scanBluetoothPrinters()} className="w-full min-h-11 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                  {printerBusy ? 'খোঁজা হচ্ছে…' : 'Bluetooth printer খুঁজুন'}
+                </button>
+                {printerError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{printerError}</p>}
+                {printerDevices.length > 0 && <div className="max-h-52 space-y-2 overflow-y-auto">{printerDevices.map((device) => <button type="button" key={device.address || device.id} disabled={printerBusy} onClick={() => void printOverBluetooth(device.address || device.id)} className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-3 text-left hover:border-emerald-600 hover:bg-emerald-50 disabled:opacity-50"><span><span className="block text-sm font-semibold text-slate-900">{device.name || 'Bluetooth printer'}</span><span className="mt-1 block text-[11px] text-slate-500">{device.address || device.id}</span></span><Printer className="h-4 w-4 text-emerald-700" /></button>)}</div>}
+                <button type="button" onClick={() => { setBluetoothSetupOpen(false); setPrinterError(''); }} className="w-full rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">পেছনে যান</button>
+              </div>
+            ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => { setPrintTypeOpen(false); handlePrintInvoice(); }} className="flex min-h-20 flex-col items-start justify-center rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-600 hover:bg-emerald-50">
                 <span className="text-sm font-semibold text-slate-900">A4 Invoice</span><span className="mt-1 text-xs text-slate-500">পূর্ণাঙ্গ ইনভয়েস / PDF</span>
@@ -281,7 +351,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
               <button type="button" onClick={() => { setPrintTypeOpen(false); handlePrintThermal(); }} className="flex min-h-20 flex-col items-start justify-center rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-600 hover:bg-emerald-50">
                 <span className="text-sm font-semibold text-slate-900">Thermal POS Receipt</span><span className="mt-1 text-xs text-slate-500">80mm থার্মাল প্রিন্টার</span>
               </button>
+              <button type="button" disabled={!supportsDirectBluetoothPrint() || printerBusy} onClick={() => void handleDirectPrint()} className="sm:col-span-2 flex min-h-16 flex-col items-start justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-left hover:border-emerald-600 disabled:cursor-not-allowed disabled:opacity-60">
+                <span className="text-sm font-semibold text-emerald-900">{printerBusy ? 'Bluetooth printer-এ পাঠানো হচ্ছে…' : 'সরাসরি Bluetooth-এ প্রিন্ট'}</span>
+                <span className="mt-1 text-xs text-emerald-800">{supportsDirectBluetoothPrint() ? 'Android POS app থেকে RP328-এ 80mm রিসিট পাঠান' : 'সরাসরি প্রিন্টের জন্য Android POS app লাগবে; মোবাইল browser SPP printer-এ সংযোগ করতে পারে না'}</span>
+              </button>
+              {printerError && <p role="alert" className="sm:col-span-2 rounded-lg bg-red-50 p-3 text-xs text-red-700">{printerError}</p>}
             </div>
+            )}
           </div>
         </div>
       )}

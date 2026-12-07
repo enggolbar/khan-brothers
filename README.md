@@ -18,6 +18,20 @@ In **Documents**, create invoices, quotations, or money receipts. Link an invoic
 
 For local development, install Node.js 22, import the schema into a local MySQL database, copy `.env.example` to `.env`, set the credentials and admin values, then run `npm install`, `npm run build`, and `npm start`.
 
+## Android Bluetooth receipt printing
+
+The Android POS app can send the 80mm thermal receipt directly to a paired Rongta RP328 over Bluetooth Classic (SPP). This feature requires the Android app; the hosted site opened in Chrome cannot open an SPP connection. Pair the RP328 in Android Bluetooth settings once, open the receipt's **Print → Direct Bluetooth** option, and select the printer the first time. The app remembers its address for later receipts. Bengali receipt text is rendered as a bitmap before it is sent as ESC/POS raster data.
+
+To build the Android app, use Android Studio with JDK 21 and Android SDK 36. In PowerShell, set `CAPACITOR_SERVER_URL` to the deployed POS URL so the Android WebView opens the hosted app and its same-origin POS API, then sync and open the project:
+
+```powershell
+$env:CAPACITOR_SERVER_URL = "https://your-pos-domain.example"
+npm run android:sync
+npm run android:open
+```
+
+Build and install the APK from Android Studio. Keep Bluetooth enabled; Android will request Bluetooth permissions on first use. The browser print and A4 options remain available separately.
+
 ## Signup approval and demo access
 
 Signup asks for contact name, email, mobile, business name/type, address, district, and a confirmed password. Requests are stored as pending; they cannot sign in until the super admin approves them. Passwords are stored as bcrypt hashes. The super-admin login is provisioned from environment variables; no external auth account or console setup is involved.
