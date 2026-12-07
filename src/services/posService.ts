@@ -301,6 +301,7 @@ export async function createSaleTransaction(
   const nextCounter = shop.invoiceCounter + 1;
   const invoiceNumber = formatInvoiceNumber(nextCounter);
   const saleId = createSafeId('inv');
+  const saleCreatedAt = new Date();
 
   const batch = writeBatch(db);
   const saleRef = doc(db, 'shops', shop.id, 'sales', saleId);
@@ -414,7 +415,7 @@ export async function createSaleTransaction(
     return {
       ...saleDocData,
       id: saleId,
-      createdAt: null,
+      createdAt: saleCreatedAt,
       updatedAt: null,
     };
   } catch (error) {

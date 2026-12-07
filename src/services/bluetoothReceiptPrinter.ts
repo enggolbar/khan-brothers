@@ -42,7 +42,7 @@ function makeReceiptLines(sale: Sale, shop: Shop): ReceiptLine[] {
   lines.push(
     { text: '--------------------------------', align: 'center', size: 18, gap: 3 },
     { text: `Invoice: ${sale.invoiceNumber}`, bold: true },
-    { text: `Date: ${formatDateTimeBD(sale.createdAt)}` },
+    { text: `Date: ${formatDateTimeBD(sale.createdAt || new Date())}` },
     { text: `Cashier: ${sale.cashierName}` },
     { text: `Customer: ${sale.customerName || 'Walk-in Customer'}` },
   );
