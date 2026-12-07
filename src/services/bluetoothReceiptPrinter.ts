@@ -107,7 +107,7 @@ function createEscPosRaster(sale: Sale, shop: Shop): number[] {
     rendered.push({ line, parts: wrapText(ctx, line.text, PIXEL_LIMIT) });
     y += (line.gap || 0) + (size + 8) * rendered[rendered.length - 1].parts.length;
   }
-  const contentHeight = Math.min(y + 32, canvas.height);
+  const contentHeight = Math.min(y + 4, canvas.height);
   y = 18;
   for (const { line, parts } of rendered) {
     const size = line.size || 22;
@@ -143,7 +143,7 @@ function createEscPosRaster(sale: Sale, shop: Shop): number[] {
     const start = top * bytesPerRow;
     commands.push(...raster.slice(start, start + rowCount * bytesPerRow));
   }
-  commands.push(0x1b, 0x64, 0x04, 0x1d, 0x56, 0x00);
+  commands.push(0x1b, 0x64, 0x02, 0x1d, 0x56, 0x00);
   return commands;
 }
 
