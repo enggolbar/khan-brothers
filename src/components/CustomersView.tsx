@@ -26,6 +26,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | CustomerType>('all');
+  const [marketFilter, setMarketFilter] = useState('all');
+  const [customerFilter, setCustomerFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [form, setForm] = useState<CustomerInput>({
@@ -40,11 +42,22 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
 
+  const marketOptions = useMemo(
+    () => Array.from(new Set(customers.map((c) => c.marketArea?.trim()).filter((area): area is string => Boolean(area)))).sort((a, b) => a.localeCompare(b)),
+    [customers]
+  );
+  const customerOptions = useMemo(
+    () => customers.filter((c) => marketFilter === 'all' || c.marketArea?.trim() === marketFilter),
+    [customers, marketFilter]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return customers.filter((c) => {
       const cType = c.customerType || 'retail';
       if (typeFilter !== 'all' && cType !== typeFilter) return false;
+      if (marketFilter !== 'all' && c.marketArea?.trim() !== marketFilter) return false;
+      if (customerFilter !== 'all' && c.id !== customerFilter) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -54,7 +67,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         c.address.toLowerCase().includes(q)
       );
     });
-  }, [customers, search, typeFilter]);
+  }, [customers, search, typeFilter, marketFilter, customerFilter]);
 
   const metrics = useMemo(() => {
     const totalPoints = customers.reduce((sum, c) => sum + c.loyaltyPoints, 0);
@@ -174,7 +187,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col sm:flex-row gap-3">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col lg:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -185,6 +198,26 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
             className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-emerald-700"
           />
         </div>
+        <select
+          aria-label="Filter by market"
+          value={marketFilter}
+          onChange={(e) => { setMarketFilter(e.target.value); setCustomerFilter('all'); }}
+          className="w-full lg:w-48 min-h-[40px] px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+        >
+          <option value="all">All Markets</option>
+          {marketOptions.map((market) => <option key={market} value={market}>{market}</option>)}
+        </select>
+        <select
+          aria-label="Filter by shop or customer"
+          value={customerFilter}
+          onChange={(e) => setCustomerFilter(e.target.value)}
+          className="w-full lg:w-56 min-h-[40px] px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+        >
+          <option value="all">All Shops / Customers</option>
+          {customerOptions.map((customer) => (
+            <option key={customer.id} value={customer.id}>{customer.shopName || customer.name}</option>
+          ))}
+        </select>
         <div className="flex items-center gap-1">
           {(['all', 'wholesale', 'retail'] as const).map((t) => (
             <button
