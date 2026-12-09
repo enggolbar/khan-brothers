@@ -132,8 +132,12 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     return map;
   }, [customers]);
 
+  const routeOptions = useMemo(() => Array.from(new Set([
+    ...RANGAMATI_ROUTES,
+    ...customers.map((customer) => customer.marketArea?.trim()).filter((area): area is string => Boolean(area)),
+  ])).sort((a, b) => a.localeCompare(b)), [customers]);
   const routeCustomers = useMemo(
-    () => customers.filter((customer) => customer.marketArea?.trim() === routeArea),
+    () => routeArea === '__all__' ? customers : customers.filter((customer) => customer.marketArea?.trim() === routeArea),
     [customers, routeArea]
   );
 
@@ -367,10 +371,10 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
       const newId = await upsertCustomer(shop.id, shop.ownerId, {
         name: newOwnerName,
         shopName: newShopName || newOwnerName,
-        marketArea: routeArea,
+        marketArea: routeArea === '__all__' ? RANGAMATI_ROUTES[0] : routeArea,
         customerType: 'wholesale',
         phone: newPhone,
-        address: `${routeArea}, Rangamati`,
+        address: `${routeArea === '__all__' ? RANGAMATI_ROUTES[0] : routeArea}, Rangamati`,
         creditLimit: 50000,
       });
       setSelectedCustomerId(newId);
@@ -924,16 +928,16 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     Market / Route Area
                   </label>
                     <select
-                    disabled={isSrPortal}
                     value={routeArea}
                     onChange={(e) => {
                       const nextRoute = e.target.value;
                       setRouteArea(nextRoute);
-                      setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === nextRoute)?.id || '');
+                      setSelectedCustomerId('');
                     }}
                     className="w-full min-h-[42px] px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
                   >
-                    {RANGAMATI_ROUTES.map((r) => (
+                    <option value="__all__">All Market / Route Areas</option>
+                    {routeOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>

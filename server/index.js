@@ -550,7 +550,7 @@ app.get('/api/docs', async (req, res) => {
       if(parts[2]==='staff') docs=docs.filter((doc)=>doc.id===req.user.staffId).map(({pinCode,pinHash,...doc})=>doc);
       if(parts[2]==='branches') docs=docs.filter((doc)=>doc.name===req.user.branchName);
       if(parts[2]==='srOrders') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
-      if(parts[2]==='customers') docs=docs.filter((doc)=>doc.marketArea===req.user.routeArea || doc.createdByStaffId===req.user.staffId);
+      if(parts[2]==='customers') { /* SRs can view all retailer accounts to place cross-market orders. */ }
       if(parts[2]==='ledgerEntries') docs=docs.filter((doc)=>(doc.entryType==='sr_delivery'||doc.entryType==='customer_collection') && String(doc.notes||'').includes(`SR ${req.user.displayName}`));
       if(parts[2]==='products') docs=docs.map(({costPrice,...doc})=>doc);
     }
@@ -577,7 +577,7 @@ app.post('/api/batch', async (req, res) => {
           if(payload.customerId) {
             const [customerRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,`shops/${req.user.shopId}/customers`,String(payload.customerId)]);
             const customerData=customerRows[0] ? JSON.parse(customerRows[0].data_json) : null;
-            if(!customerData || (customerData.marketArea!==staff.routeArea && customerData.createdByStaffId!==req.user.staffId)) throw new Error('Retailer is outside your assigned route.');
+            if(!customerData) throw new Error('Retailer account not found.');
             payload.customerName=customerData.name;
             payload.retailerShopName=customerData.shopName||customerData.name;
             payload.customerPhone=customerData.phone||'';
@@ -597,9 +597,9 @@ app.post('/api/batch', async (req, res) => {
           const discountAmount=Math.min(subtotal,Math.max(0,Number(payload.discountAmount)||0));
           const totalAmount=Number((subtotal-discountAmount).toFixed(2));
           const paidAmount=Math.min(totalAmount,Math.max(0,Number(payload.paidAmount)||0));
-          Object.assign(payload,{srId:req.user.staffId,srName:req.user.displayName,routeArea:staff.routeArea||'',items,itemCount:items.reduce((sum,item)=>sum+item.qty,0),subtotal,discountAmount,totalAmount,paidAmount,dueAmount:Number((totalAmount-paidAmount).toFixed(2)),ownerId:req.user.uid});
+          Object.assign(payload,{srId:req.user.staffId,srName:req.user.displayName,routeArea:String(payload.routeArea||staff.routeArea||''),items,itemCount:items.reduce((sum,item)=>sum+item.qty,0),subtotal,discountAmount,totalAmount,paidAmount,dueAmount:Number((totalAmount-paidAmount).toFixed(2)),ownerId:req.user.uid});
         } else {
-          if(payload.marketArea!==req.user.routeArea) throw new Error('Customer must be assigned to your market route.');
+          if(typeof payload.marketArea!=='string') throw new Error('Customer must be assigned to a market route.');
           payload.createdByStaffId=req.user.staffId; payload.ownerId=req.user.uid;
         }
         const [existing]=await conn.execute('SELECT doc_id FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,parts.slice(0,-1).join('/'),parts.at(-1)]);
