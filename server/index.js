@@ -551,7 +551,7 @@ app.get('/api/docs', async (req, res) => {
       if(parts[2]==='branches') docs=docs.filter((doc)=>doc.name===req.user.branchName);
       if(parts[2]==='srOrders') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
       if(parts[2]==='customers') { /* SRs can view all retailer accounts to place cross-market orders. */ }
-      if(parts[2]==='ledgerEntries') docs=docs.filter((doc)=>(doc.entryType==='sr_delivery'||doc.entryType==='customer_collection') && String(doc.notes||'').includes(`SR ${req.user.displayName}`));
+      if(parts[2]==='ledgerEntries') docs=docs.filter((doc)=>(doc.entryType==='sr_delivery'||doc.entryType==='customer_collection'||(doc.entryType==='opening_due'&&String(doc.notes||'').includes(`SR ${req.user.displayName}`))) && String(doc.notes||'').includes(`SR ${req.user.displayName}`));
       if(parts[2]==='products') docs=docs.map(({costPrice,...doc})=>doc);
     }
     if(parts[2]==='staff') docs=docs.map(({pinCode,pinHash,...doc})=>doc);
@@ -570,8 +570,26 @@ app.post('/api/batch', async (req, res) => {
       const payload = op.data || {};
       if(req.user.role==='sr') {
         const coll=parts.slice(2,-1).join('/');
-        if(parts[0]!=='shops' || parts[1]!==req.user.shopId || parts.length!==4 || !(['srOrders','customers'].includes(coll)) || op.type!=='set') throw new Error('SR accounts can only create customer records and new field orders.');
-        if(coll==='srOrders') {
+        if(parts[0]!=='shops' || parts[1]!==req.user.shopId || parts.length!==4) throw new Error('Access denied');
+        if(coll==='ledgerEntries' && op.type==='set') {
+          const amount=Number(payload.amount);
+          if(payload.entryType!=='opening_due' || payload.partyType!=='customer' || payload.paymentMethod!=='credit' || !Number.isFinite(amount) || amount<=0 || amount>10000000) throw new Error('SR accounts can only add a valid customer due entry.');
+          const customerId=String(payload.partyId||'');
+          const [rows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,`shops/${req.user.shopId}/customers`,customerId]);
+          if(!rows[0]) throw new Error('Retailer account not found.');
+          const customer=JSON.parse(rows[0].data_json);
+          payload.ownerId=req.user.uid; payload.shopId=req.user.shopId;
+          payload.partyName=customer.shopName ? `${customer.shopName} (${customer.name})` : customer.name;
+          payload.amount=Number(amount.toFixed(2));
+          payload.notes=`SR ${req.user.displayName}${payload.notes ? `: ${String(payload.notes).slice(0,160)}` : ': Previous baki added'}`;
+        } else if(coll==='customers' && op.type==='update') {
+          const keys=Object.keys(payload);
+          if(keys.some((key)=>!['balanceDue','updatedAt'].includes(key))) throw new Error('SR accounts can only update a customer due balance.');
+          const [rows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=? FOR UPDATE',[req.user.shopId,`shops/${req.user.shopId}/customers`,parts.at(-1)]);
+          if(!rows[0]) throw new Error('Retailer account not found.');
+          const previous=JSON.parse(rows[0].data_json), next=Number(payload.balanceDue), delta=next-Number(previous.balanceDue||0);
+          if(!Number.isFinite(next) || delta<=0 || delta>10000000) throw new Error('SR accounts can only increase customer due.');
+        } else if(coll==='srOrders' && op.type==='set') {
           if(payload.srId!==req.user.staffId || payload.status!=='pending') throw new Error('SR accounts can only submit their own pending orders.');
           const staff=await getSrMember(req.user.shopId,req.user.staffId);
           if(payload.customerId) {
@@ -598,12 +616,16 @@ app.post('/api/batch', async (req, res) => {
           const totalAmount=Number((subtotal-discountAmount).toFixed(2));
           const paidAmount=Math.min(totalAmount,Math.max(0,Number(payload.paidAmount)||0));
           Object.assign(payload,{srId:req.user.staffId,srName:req.user.displayName,routeArea:String(payload.routeArea||staff.routeArea||''),items,itemCount:items.reduce((sum,item)=>sum+item.qty,0),subtotal,discountAmount,totalAmount,paidAmount,dueAmount:Number((totalAmount-paidAmount).toFixed(2)),ownerId:req.user.uid});
-        } else {
+        } else if(coll==='customers' && op.type==='set') {
           if(typeof payload.marketArea!=='string') throw new Error('Customer must be assigned to a market route.');
           payload.createdByStaffId=req.user.staffId; payload.ownerId=req.user.uid;
+        } else {
+          throw new Error('SR accounts can only create orders/customers or add customer due.');
         }
-        const [existing]=await conn.execute('SELECT doc_id FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,parts.slice(0,-1).join('/'),parts.at(-1)]);
-        if(existing.length) throw new Error('Cannot overwrite an existing record.');
+        if(op.type==='set') {
+          const [existing]=await conn.execute('SELECT doc_id FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,parts.slice(0,-1).join('/'),parts.at(-1)]);
+          if(existing.length) throw new Error('Cannot overwrite an existing record.');
+        }
       }
       if (parts[0] !== 'shops' || (isShop ? !(await authorizeShop(req.user.uid, parts[1], op.type === 'set', payload)) : parts.length < 4 || !(await authorizeShop(req.user.uid, parts[1])))) throw new Error('Access denied');
       const now = new Date().toISOString();

@@ -515,7 +515,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                                 Collect Due
                               </button>
                             )}
-                            {!isSrPortal && <button
+                            <button
                               type="button"
                               onClick={() => openModal('add_customer_due', { customer: c })}
                               title="Add opening / previous baki"
@@ -523,7 +523,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                             >
                               <Plus className="w-3 h-3" />
                               <span>Due</span>
-                            </button>}
+                            </button>
                             {!isSrPortal && <button
                               type="button"
                               onClick={() => viewPartyStatement(c.id)}
@@ -742,7 +742,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
       )}
 
       {/* Action Modal (Collect / Pay / Opening Due) */}
-      {actionModal && (!isSrPortal || actionModal.mode === 'collect_customer') && (
+      {actionModal && (!isSrPortal || actionModal.mode === 'collect_customer' || actionModal.mode === 'add_customer_due') && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
