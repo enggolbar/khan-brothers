@@ -23,6 +23,9 @@ import {
   type SaleItem,
   type Shop,
   sanitizeStr,
+  quantityInPrimaryUnits,
+  recordedQuantityInPrimaryUnits,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 
 function mapPaymentToLedgerMethod(method: PaymentMethod): LedgerPaymentMethod {
@@ -166,12 +169,12 @@ export async function upsertProduct(
     sku: sanitizeStr(input.sku, 40) || `SKU-${Date.now().toString(36).toUpperCase()}`,
     category: sanitizeStr(input.category, 50) || 'Groceries',
     unit: sanitizeStr(input.unit, 20) || 'pcs',
-    unitQuantity: Math.max(1, Math.floor(Number(input.unitQuantity) || 1)),
+    unitQuantity: Math.min(1000000, Math.max(0.0001, Number(input.unitQuantity) || 1)),
     secondaryUnit: sanitizeStr(input.secondaryUnit || '', 20),
-    secondaryUnitQuantity: Math.max(0, Math.floor(Number(input.secondaryUnitQuantity) || 0)),
+    secondaryUnitQuantity: input.secondaryUnit ? Math.min(1000000, Math.max(0.0001, Number(input.secondaryUnitQuantity) || 1)) : 0,
     priceUnit: input.priceUnit === 'secondary' ? 'secondary' : input.priceUnit === 'unit' ? 'unit' : 'pcs',
-    costPrice: Math.min(10000000, Math.max(0, Number(input.costPrice) || 0) * (input.priceUnit === 'pcs' ? Math.max(1, Number(input.unitQuantity) || 1) : input.priceUnit === 'secondary' ? Math.max(1, Number(input.secondaryUnitQuantity) || 1) : 1)),
-    sellingPrice: Math.min(10000000, Math.max(0, Number(input.sellingPrice) || 0) * (input.priceUnit === 'pcs' ? Math.max(1, Number(input.unitQuantity) || 1) : input.priceUnit === 'secondary' ? Math.max(1, Number(input.secondaryUnitQuantity) || 1) : 1)),
+    costPrice: Math.min(10000000, Math.max(0, Number(input.costPrice) || 0) * (input.priceUnit === 'pcs' ? Math.max(1, Number(input.unitQuantity) || 1) : input.priceUnit === 'secondary' ? Math.max(1, Number(input.secondaryUnitQuantity) || 1) / Math.max(1, Number(input.unitQuantity) || 1) : 1)),
+    sellingPrice: Math.min(10000000, Math.max(0, Number(input.sellingPrice) || 0) * (input.priceUnit === 'pcs' ? Math.max(1, Number(input.unitQuantity) || 1) : input.priceUnit === 'secondary' ? Math.max(1, Number(input.secondaryUnitQuantity) || 1) / Math.max(1, Number(input.unitQuantity) || 1) : 1)),
     vatRate: Math.min(30, Math.max(0, Number(input.vatRate) || 0)),
     stock: Math.min(10000000, Math.max(0, Number(input.stock) || 0)),
     reorderLevel: Math.min(1000000, Math.max(0, Number(input.reorderLevel) || 0)),
@@ -207,7 +210,7 @@ export async function adjustProductStock(
   const path = `shops/${shopId}/products/${productId}`;
   try {
     await updateDoc(doc(db, 'shops', shopId, 'products', productId), {
-      stock: Math.min(10000000, Math.max(0, Math.round(nextStock))),
+      stock: Math.min(10000000, Number(Math.max(0, nextStock).toFixed(4))),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -256,9 +259,10 @@ export async function createSaleTransaction(
       name: sanitizeStr(product.name, 120),
       barcode: sanitizeStr(product.barcode, 48),
       unit: sanitizeStr(saleUnit || product.unit, 20),
+      primaryUnitsPerUnit: 1 / (saleUnit === product.secondaryUnit ? secondaryUnitsPerPrimary(product) : 1),
       qty: safeQty,
       unitPrice: safeUnitPrice,
-      costPrice: product.costPrice / (saleUnit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1),
+      costPrice: product.costPrice / (saleUnit === product.secondaryUnit ? secondaryUnitsPerPrimary(product) : 1),
       vatRate: safeVatRate,
       lineTotal,
     };
@@ -340,9 +344,16 @@ export async function createSaleTransaction(
   });
 
   if (payload.status === 'completed') {
-    for (const { product, qty } of boundedCart) {
-      const ratio = cartItems.find((item) => item.product.id === product.id)?.saleUnit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
-      const nextStock = Math.max(0, Number((product.stock - qty / ratio).toFixed(4)));
+    const soldByProduct = new Map<string, { product: Product; quantity: number }>();
+    for (const { product, qty, saleUnit } of boundedCart) {
+      const current = soldByProduct.get(product.id);
+      soldByProduct.set(product.id, {
+        product,
+        quantity: (current?.quantity || 0) + quantityInPrimaryUnits(product, qty, saleUnit),
+      });
+    }
+    for (const { product, quantity } of soldByProduct.values()) {
+      const nextStock = Math.max(0, Number((product.stock - quantity).toFixed(4)));
       const prodRef = doc(db, 'shops', shop.id, 'products', product.id);
       batch.update(prodRef, {
         stock: nextStock,
@@ -445,15 +456,22 @@ export async function completeHeldSale(
     updatedAt: serverTimestamp(),
   });
 
+  const soldByProduct = new Map<string, { product: Product; quantity: number }>();
   for (const item of sale.items) {
     const product = productsMap.get(item.productId);
     if (product) {
-      const prodRef = doc(db, 'shops', shopId, 'products', product.id);
-      batch.update(prodRef, {
-        stock: Math.max(0, Math.round(product.stock - item.qty)),
-        updatedAt: serverTimestamp(),
+      const current = soldByProduct.get(product.id);
+      soldByProduct.set(product.id, {
+        product,
+        quantity: (current?.quantity || 0) + recordedQuantityInPrimaryUnits(product, item),
       });
     }
+  }
+  for (const { product, quantity } of soldByProduct.values()) {
+    batch.update(doc(db, 'shops', shopId, 'products', product.id), {
+      stock: Math.max(0, Number((product.stock - quantity).toFixed(4))),
+      updatedAt: serverTimestamp(),
+    });
   }
 
   try {
@@ -484,8 +502,7 @@ export async function deleteSaleRecord(shopId: string, sale: Sale, productsMap: 
       for (const item of sale.items) {
         const product = productsMap.get(item.productId);
         if (!product) continue;
-        const ratio = item.unit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
-        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty / ratio);
+        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + recordedQuantityInPrimaryUnits(product, item));
       }
       for (const [productId, quantity] of restoreByProduct) {
         const product = productsMap.get(productId);
@@ -520,8 +537,7 @@ export async function refundSaleAndRestock(
   for (const item of sale.items) {
     const product = productsMap.get(item.productId);
     if (!product) continue;
-    const ratio = item.unit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
-    restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty / ratio);
+    restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + recordedQuantityInPrimaryUnits(product, item));
   }
   for (const [productId, quantity] of restoreByProduct) {
     const product = productsMap.get(productId);

@@ -85,11 +85,36 @@ export interface Product {
   updatedAt: Timestamp | null;
 }
 
+/** Secondary units per primary unit, derived from the entered equality (e.g. 20 kg = 1 carton). */
+export function secondaryUnitsPerPrimary(product: Pick<Product, 'unit' | 'unitQuantity' | 'secondaryUnit' | 'secondaryUnitQuantity'>): number {
+  const primaryQuantity = Number(product.unitQuantity);
+  const secondaryQuantity = Number(product.secondaryUnitQuantity);
+  if (!Number.isFinite(primaryQuantity) || primaryQuantity <= 0 || !Number.isFinite(secondaryQuantity) || secondaryQuantity <= 0) return 1;
+  return secondaryQuantity / primaryQuantity;
+}
+
+export function quantityInPrimaryUnits(product: Pick<Product, 'unit' | 'unitQuantity' | 'secondaryUnit' | 'secondaryUnitQuantity'>, quantity: number, unit: string): number {
+  if (unit === product.unit) return quantity;
+  if (unit === product.secondaryUnit) return quantity / secondaryUnitsPerPrimary(product);
+  return quantity;
+}
+
+export function recordedQuantityInPrimaryUnits(
+  product: Pick<Product, 'unit' | 'unitQuantity' | 'secondaryUnit' | 'secondaryUnitQuantity'>,
+  item: { qty: number; unit: string; primaryUnitsPerUnit?: number }
+): number {
+  const recordedRatio = Number(item.primaryUnitsPerUnit);
+  return item.qty * (Number.isFinite(recordedRatio) && recordedRatio > 0
+    ? recordedRatio
+    : quantityInPrimaryUnits(product, 1, item.unit));
+}
+
 export interface SaleItem {
   productId: string;
   name: string;
   barcode: string;
   unit: string;
+  primaryUnitsPerUnit?: number;
   qty: number;
   unitPrice: number;
   costPrice: number;
@@ -259,6 +284,7 @@ export interface SrOrderItem {
   name: string;
   sku: string;
   unit: string;
+  primaryUnitsPerUnit?: number;
   qty: number;
   unitPrice: number;
   costPrice: number;

@@ -22,6 +22,7 @@ import {
   type StaffRole,
   type Supplier,
   sanitizeStr,
+  recordedQuantityInPrimaryUnits,
 } from '../types/pos';
 
 function createSafeId(prefix: string): string {
@@ -315,16 +316,25 @@ export async function receivePurchaseOrder(
     updatedAt: serverTimestamp(),
   });
 
+  const receivedByProduct = new Map<string, { quantity: number; value: number }>();
   for (const item of receivedNow) {
-    const existing = productsMap.get(item.productId);
-    if (existing) {
-      const prodRef = doc(db, 'shops', shopId, 'products', existing.id);
-      batch.update(prodRef, {
-        stock: Math.min(10000000, Math.round(existing.stock + item.quantity)),
-        costPrice: Math.min(10000000, Math.max(0, item.unitCost)),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    const current = receivedByProduct.get(item.productId) || { quantity: 0, value: 0 };
+    receivedByProduct.set(item.productId, {
+      quantity: current.quantity + item.quantity,
+      value: current.value + item.quantity * item.unitCost,
+    });
+  }
+  for (const [productId, received] of receivedByProduct) {
+    const existing = productsMap.get(productId);
+    if (!existing) continue;
+    const nextStock = existing.stock + received.quantity;
+    const currentValue = existing.stock * existing.costPrice;
+    const nextCost = nextStock > 0 ? (currentValue + received.value) / nextStock : existing.costPrice;
+    batch.update(doc(db, 'shops', shopId, 'products', existing.id), {
+      stock: Math.min(10000000, Number(nextStock.toFixed(4))),
+      costPrice: Math.min(10000000, Math.max(0, Number(nextCost.toFixed(4)))),
+      updatedAt: serverTimestamp(),
+    });
   }
 
   if (supplier) {
@@ -414,7 +424,7 @@ export async function deleteSrOrder(shopId: string, order: SrOrder, productsMap:
       for (const item of order.items) {
         const product = productsMap.get(item.productId);
         if (!product) continue;
-        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + item.qty);
+        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + recordedQuantityInPrimaryUnits(product, item));
       }
       for (const [productId, quantity] of restoreByProduct) {
         const product = productsMap.get(productId);
@@ -793,15 +803,23 @@ export async function deliverSrOrderBatch(
     updatedAt: serverTimestamp(),
   });
 
-  // Deduct distributed stock atomically
+  // Deduct distributed stock atomically, combining lines that use different units.
+  const dispatchedByProduct = new Map<string, { product: Product; quantity: number }>();
   for (const item of order.items) {
     const product = productsMap.get(item.productId);
     if (product) {
-      batch.update(doc(db, 'shops', shopId, 'products', product.id), {
-        stock: Math.max(0, Math.round(product.stock - item.qty)),
-        updatedAt: serverTimestamp(),
+      const current = dispatchedByProduct.get(product.id);
+      dispatchedByProduct.set(product.id, {
+        product,
+        quantity: (current?.quantity || 0) + recordedQuantityInPrimaryUnits(product, item),
       });
     }
+  }
+  for (const { product, quantity } of dispatchedByProduct.values()) {
+    batch.update(doc(db, 'shops', shopId, 'products', product.id), {
+      stock: Math.max(0, Number((product.stock - quantity).toFixed(4))),
+      updatedAt: serverTimestamp(),
+    });
   }
 
   // Update retailer / customer account & immutable Baki ledger

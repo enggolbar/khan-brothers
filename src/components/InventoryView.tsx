@@ -19,6 +19,7 @@ import {
   type Shop,
   formatBDT,
   generateBdBarcode,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 import {
   adjustProductStock,
@@ -145,17 +146,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   }, [products, search, categoryFilter, stockFilter]);
 
   const exportRunningStock = () => {
-    const headers = ['Product', 'Brand', 'SKU', 'Barcode', 'Category', 'Stock', 'Unit', 'Secondary unit', 'Secondary unit quantity per base unit', 'Cost per unit (BDT)', 'Running stock value at cost (BDT)', 'Selling price per unit (BDT)', 'Running stock retail value (BDT)', 'Reorder level', 'Stock status', 'Active'];
+    const headers = ['Product', 'Brand', 'SKU', 'Barcode', 'Category', 'Stock', 'Unit', 'Equivalent primary quantity', 'Secondary unit', 'Equivalent secondary quantity', 'Secondary units per primary unit', 'Cost per unit (BDT)', 'Running stock value at cost (BDT)', 'Selling price per unit (BDT)', 'Running stock retail value (BDT)', 'Reorder level', 'Stock status', 'Active'];
     const rows = filtered.map((p) => [
       p.name, p.brand || '', p.sku, p.barcode, p.category, p.stock, p.unit,
-      p.secondaryUnit || '', p.secondaryUnitQuantity || 0, p.costPrice,
+      p.unitQuantity || 1, p.secondaryUnit || '', p.secondaryUnitQuantity || 0, p.secondaryUnit ? secondaryUnitsPerPrimary(p) : 0, p.costPrice,
       p.costPrice * p.stock, p.sellingPrice, p.sellingPrice * p.stock,
       p.reorderLevel, p.stock <= 0 ? 'Out of stock' : p.stock <= p.reorderLevel ? 'Low stock' : 'In stock',
       p.isActive ? 'Yes' : 'No',
     ]);
     const costTotal = filtered.reduce((sum, p) => sum + p.costPrice * p.stock, 0);
     const retailTotal = filtered.reduce((sum, p) => sum + p.sellingPrice * p.stock, 0);
-    const csv = [headers, ...rows, ['TOTAL', '', '', '', '', '', '', '', '', '', costTotal, '', retailTotal, '', '', '']]
+    const csv = [headers, ...rows, ['TOTAL', '', '', '', '', '', '', '', '', '', '', costTotal, '', retailTotal, '', '', '', '']]
       .map((row) => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -203,9 +204,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
       unitQuantity: product.unitQuantity || 1,
       secondaryUnit: product.secondaryUnit || '',
       secondaryUnitQuantity: product.secondaryUnitQuantity || 0,
-      priceUnit: product.priceUnit || 'unit',
-      costPrice: product.priceUnit === 'pcs' ? product.costPrice / (product.unitQuantity || 1) : product.priceUnit === 'secondary' ? product.costPrice / (product.secondaryUnitQuantity || 1) : product.costPrice,
-      sellingPrice: product.priceUnit === 'pcs' ? product.sellingPrice / (product.unitQuantity || 1) : product.priceUnit === 'secondary' ? product.sellingPrice / (product.secondaryUnitQuantity || 1) : product.sellingPrice,
+      priceUnit: product.priceUnit === 'secondary' ? 'secondary' : 'unit',
+      costPrice: product.priceUnit === 'secondary' ? product.costPrice / secondaryUnitsPerPrimary(product) : product.costPrice,
+      sellingPrice: product.priceUnit === 'secondary' ? product.sellingPrice / secondaryUnitsPerPrimary(product) : product.sellingPrice,
       stock: product.stock,
       reorderLevel: product.reorderLevel,
       isActive: product.isActive,
@@ -528,13 +529,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                           </div>
                         </td>
                         <td className="py-3 px-4 text-xs text-slate-600">
-                          {p.category} · {p.secondaryUnit ? `1 ${p.unit} = ${p.secondaryUnitQuantity || 0} ${p.secondaryUnit}` : p.unit}
+                          {p.category} · {p.secondaryUnit ? `${p.unitQuantity || 1} ${p.unit} = ${p.secondaryUnitQuantity || 0} ${p.secondaryUnit}` : p.unit}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
-                          {formatBDT(p.costPrice)} / {p.unit}{p.secondaryUnit ? <span className="block text-[10px] text-slate-500">{formatBDT(p.costPrice / (p.secondaryUnitQuantity || 1))} / {p.secondaryUnit}</span> : null}
+                          {formatBDT(p.costPrice)} / {p.unit}{p.secondaryUnit ? <span className="block text-[10px] text-slate-500">{formatBDT(p.costPrice / secondaryUnitsPerPrimary(p))} / {p.secondaryUnit}</span> : null}
                         </td>
                         <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                          {formatBDT(p.sellingPrice)} / {p.unit}{p.secondaryUnit ? <span className="block text-[10px] text-slate-500">{formatBDT(p.sellingPrice / (p.secondaryUnitQuantity || 1))} / {p.secondaryUnit}</span> : null}
+                          {formatBDT(p.sellingPrice)} / {p.unit}{p.secondaryUnit ? <span className="block text-[10px] text-slate-500">{formatBDT(p.sellingPrice / secondaryUnitsPerPrimary(p))} / {p.secondaryUnit}</span> : null}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-xs font-semibold tabular-nums">
                           <span
@@ -546,7 +547,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                                   : 'text-emerald-700'
                             }
                           >
-                            {p.stock} {p.unit}{p.secondaryUnit ? ` (${Number((p.stock * (p.secondaryUnitQuantity || 0)).toFixed(2))} ${p.secondaryUnit})` : ''}
+                            {p.stock} {p.unit}{p.secondaryUnit ? ` (${Number((p.stock * secondaryUnitsPerPrimary(p)).toFixed(2))} ${p.secondaryUnit})` : ''}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right">
@@ -858,16 +859,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                     <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="min-h-[42px] rounded-lg border border-slate-200 bg-white px-3">
                       {['pcs','unit','carton','packet','pack','dozen','box','case','bag','bottle','can','jar','sachet','pair','set','kg','g','mg','L','ml','meter','cm','roll','tray','bundle'].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
                     </select>
-                    <input aria-label="Pieces or units per selected unit" type="number" min="1" step="1" value={form.unitQuantity ?? ''} onChange={(e) => setForm({ ...form, unitQuantity: e.target.value === '' ? '' : Number(e.target.value) })} className="min-h-[42px] rounded-lg border border-slate-200 px-3" />
+                    <input aria-label="Primary quantity in conversion" type="number" min="1" step="any" value={form.unitQuantity ?? ''} onChange={(e) => setForm({ ...form, unitQuantity: e.target.value === '' ? '' : Number(e.target.value) })} className="min-h-[42px] rounded-lg border border-slate-200 px-3" />
                   </div>
                   <div className="grid grid-cols-[1fr_110px] gap-2">
                     <select value={form.secondaryUnit || ''} onChange={(e) => setForm({ ...form, secondaryUnit: e.target.value, ...(e.target.value ? {} : { priceUnit: 'unit' }) })} className="min-h-[42px] rounded-lg border border-slate-200 bg-white px-3">
                       <option value="">Second unit (optional)</option>
                       {['pcs','unit','carton','packet','pack','dozen','box','case','bag','bottle','can','jar','sachet','pair','set','kg','g','mg','L','ml','meter','cm','roll','tray','bundle'].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
                     </select>
-                    <input aria-label="Pieces or units per second unit" type="number" min="0" step="1" value={form.secondaryUnitQuantity ?? ''} onChange={(e) => setForm({ ...form, secondaryUnitQuantity: e.target.value === '' ? '' : Number(e.target.value) })} disabled={!form.secondaryUnit} placeholder="Qty" className="min-h-[42px] rounded-lg border border-slate-200 px-3 disabled:bg-slate-100" />
+                    <input aria-label="Secondary quantity in conversion" type="number" min="1" step="any" required={Boolean(form.secondaryUnit)} value={form.secondaryUnitQuantity ?? ''} onChange={(e) => setForm({ ...form, secondaryUnitQuantity: e.target.value === '' ? '' : Number(e.target.value) })} disabled={!form.secondaryUnit} placeholder="Qty" className="min-h-[42px] rounded-lg border border-slate-200 px-3 disabled:bg-slate-100" />
                   </div>
-                  <p className="text-[10px] text-slate-500">Enter how many pcs or base units each selected unit contains.</p>
+                  <p className="text-[10px] text-slate-500">The two quantities are equal: e.g. 20 kg = 1 carton, or 6 jars = 1 carton.</p>
+                  {form.secondaryUnit && <p className="text-[10px] font-semibold text-emerald-700">Conversion: {form.unitQuantity || 1} {form.unit} = {form.secondaryUnitQuantity || 0} {form.secondaryUnit}</p>}
                 </div>
               </div>
 

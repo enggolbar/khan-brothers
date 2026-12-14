@@ -25,6 +25,8 @@ import {
   type StaffMember,
   formatBDT,
   formatDateTimeBD,
+  quantityInPrimaryUnits,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 import {
   approveSrOrder,
@@ -323,7 +325,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     setPickerUnit(unit);
     const p = productsMap.get(pickerProductId);
     if (!p) return;
-    const ratio = unit === p.secondaryUnit ? (p.secondaryUnitQuantity || 1) : 1;
+    const ratio = unit === p.secondaryUnit ? secondaryUnitsPerPrimary(p) : 1;
     setPickerPrice(String(Number((p.sellingPrice / ratio).toFixed(2))));
   };
 
@@ -333,9 +335,10 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     const qty = Math.max(0.01, Number(pickerQty) || 1);
     const unitPrice = Math.max(0, Number(pickerPrice) || prod.sellingPrice);
     const unit = pickerUnit || prod.unit;
-    const ratio = unit === prod.secondaryUnit ? (prod.secondaryUnitQuantity || 1) : 1;
-    if (qty / ratio > prod.stock) {
-      showToast(`Only ${prod.stock} ${prod.unit} (${Number((prod.stock * ratio).toFixed(2))} ${unit}) available for ${prod.name}.`);
+    const primaryQty = quantityInPrimaryUnits(prod, qty, unit);
+    if (primaryQty > prod.stock) {
+      const availableInSelectedUnit = prod.stock * (unit === prod.secondaryUnit ? secondaryUnitsPerPrimary(prod) : 1);
+      showToast(`Only ${prod.stock} ${prod.unit} (${Number(availableInSelectedUnit.toFixed(2))} ${unit}) available for ${prod.name}.`);
       return;
     }
     const lineTotal = Number((qty * unitPrice).toFixed(2));
@@ -362,9 +365,10 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           name: prod.name,
           sku: prod.sku,
           unit,
+          primaryUnitsPerUnit: 1 / (unit === prod.secondaryUnit ? secondaryUnitsPerPrimary(prod) : 1),
           qty,
           unitPrice,
-          costPrice: prod.costPrice,
+          costPrice: prod.costPrice / (unit === prod.secondaryUnit ? secondaryUnitsPerPrimary(prod) : 1),
           lineTotal,
         },
       ];

@@ -25,6 +25,8 @@ import {
   type Sale,
   type Shop,
   formatBDT,
+  quantityInPrimaryUnits,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 import {
   createSaleTransaction,
@@ -212,9 +214,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
       const idx = prev.findIndex((i) => i.product.id === product.id);
       if (idx >= 0) {
         const currentQty = prev[idx].qty;
-        const ratio = prev[idx].saleUnit === product.secondaryUnit ? (product.secondaryUnitQuantity || 1) : 1;
-        if ((currentQty + 1) / ratio > product.stock) {
-          showNotice(`Only ${product.stock} ${product.unit}${product.secondaryUnit ? ` (${product.stock * (product.secondaryUnitQuantity || 1)} ${product.secondaryUnit})` : ''} available for ${product.name}.`);
+        const unit = prev[idx].saleUnit;
+        if (quantityInPrimaryUnits(product, currentQty + 1, unit) > product.stock) {
+          showNotice(`Only ${product.stock} ${product.unit}${product.secondaryUnit ? ` (${product.stock * secondaryUnitsPerPrimary(product)} ${product.secondaryUnit})` : ''} available for ${product.name}.`);
           return prev;
         }
         const next = [...prev];
@@ -236,8 +238,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
           if (item.product.id !== productId) return item;
           const nextQty = item.qty + delta;
           if (nextQty <= 0) return null;
-          const ratio = item.saleUnit === item.product.secondaryUnit ? (item.product.secondaryUnitQuantity || 1) : 1;
-          if (nextQty / ratio > item.product.stock) {
+          if (quantityInPrimaryUnits(item.product, nextQty, item.saleUnit) > item.product.stock) {
             showNotice(`Max available stock (${item.product.stock}) reached.`);
             return item;
           }
@@ -451,7 +452,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
               </div>
               <div className="flex items-end gap-2">
                 <label className="w-24 text-[10px] font-medium text-slate-500">Sale unit
-                  <select value={saleUnit} onChange={(e)=>{const unit=e.target.value;const ratio=unit===product.secondaryUnit?(product.secondaryUnitQuantity||1):1;updateCartItem(product.id,{saleUnit:unit,unitPrice:product.sellingPrice/ratio});}} className="mt-1 w-full min-h-[36px] rounded-lg border border-slate-200 px-1 text-xs text-slate-900">
+                  <select value={saleUnit} onChange={(e)=>{const unit=e.target.value;const ratio=unit===product.secondaryUnit?secondaryUnitsPerPrimary(product):1;updateCartItem(product.id,{saleUnit:unit,unitPrice:product.sellingPrice/ratio});}} className="mt-1 w-full min-h-[36px] rounded-lg border border-slate-200 px-1 text-xs text-slate-900">
                     <option value={product.unit}>{product.unit}</option>{product.secondaryUnit && <option value={product.secondaryUnit}>{product.secondaryUnit}</option>}
                   </select>
                 </label>
@@ -467,7 +468,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <input aria-label={`Quantity in ${saleUnit}`} type="number" min="0.01" step="any" value={qty} onChange={(e)=>{const next=Number(e.target.value);const ratio=saleUnit===product.secondaryUnit?(product.secondaryUnitQuantity||1):1;if(next>0 && next/ratio<=product.stock)updateCartItem(product.id,{qty:next});}} className="w-16 min-h-[36px] rounded-lg border border-slate-200 text-center font-mono text-sm" />
+                <input aria-label={`Quantity in ${saleUnit}`} type="number" min="0.01" step="any" value={qty} onChange={(e)=>{const next=Number(e.target.value);if(next>0 && quantityInPrimaryUnits(product,next,saleUnit)<=product.stock)updateCartItem(product.id,{qty:next});}} className="w-16 min-h-[36px] rounded-lg border border-slate-200 text-center font-mono text-sm" />
                 <button
                   type="button"
                   onClick={() => updateCartQty(product.id, 1)}
@@ -482,7 +483,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                 </div>
               </div>
               <p className="text-[10px] text-slate-500">
-                Available: {product.stock} {product.unit}{product.secondaryUnit ? ` · ${Number((product.stock * (product.secondaryUnitQuantity || 0)).toFixed(2))} ${product.secondaryUnit}` : ''}
+                Available: {product.stock} {product.unit}{product.secondaryUnit ? ` · ${Number((product.stock * secondaryUnitsPerPrimary(product)).toFixed(2))} ${product.secondaryUnit}` : ''}
               </p>
             </div>
           ))
@@ -960,7 +961,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                     <div>
                       <p className="font-mono text-base font-bold text-slate-900 tabular-nums">
                         {formatBDT(product.sellingPrice, false)} / {product.unit}
-                        {product.secondaryUnit && <span className="block text-[10px] text-slate-500">{formatBDT(product.sellingPrice/(product.secondaryUnitQuantity||1),false)} / {product.secondaryUnit} · 1 {product.unit} = {product.secondaryUnitQuantity} {product.secondaryUnit}</span>}
+                        {product.secondaryUnit && <span className="block text-[10px] text-slate-500">{formatBDT(product.sellingPrice/secondaryUnitsPerPrimary(product),false)} / {product.secondaryUnit} · {product.unitQuantity || 1} {product.unit} = {product.secondaryUnitQuantity || 0} {product.secondaryUnit}</span>}
                       </p>
                       <p
                         className={`text-[11px] font-medium tabular-nums ${
@@ -975,7 +976,7 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
                           ? 'Out of stock'
                           : lowStock
                             ? `Low · ${product.stock}`
-                        : `Stock · ${product.stock} ${product.unit}${product.secondaryUnit ? ` / ${Number((product.stock * (product.secondaryUnitQuantity || 0)).toFixed(2))} ${product.secondaryUnit}` : ''}`}
+                        : `Stock · ${product.stock} ${product.unit}${product.secondaryUnit ? ` / ${Number((product.stock * secondaryUnitsPerPrimary(product)).toFixed(2))} ${product.secondaryUnit}` : ''}`}
                       </p>
                     </div>
                     <span className="text-[10px] font-mono text-slate-400 tabular-nums hidden sm:inline">
