@@ -3,6 +3,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BookOpenCheck,
+  Check,
   Download,
   Plus,
   Search,
@@ -15,6 +16,7 @@ import {
   type LedgerEntryType,
   type LedgerPaymentMethod,
   type Shop,
+  type SrCollectionRequest,
   type SrOrder,
   type StaffMember,
   type Supplier,
@@ -27,6 +29,8 @@ import {
   deleteLedgerEntry,
   settleSupplierBalance,
   deleteSupplier,
+  submitSrCustomerCollection,
+  decideSrCustomerCollection,
 } from '../services/operationsService';
 import { deleteCustomer } from '../services/posService';
 
@@ -37,7 +41,10 @@ interface DueLedgerViewProps {
   ledgerEntries: LedgerEntry[];
   staff: StaffMember[];
   srOrders: SrOrder[];
+  srCollectionRequests: SrCollectionRequest[];
   isSrPortal?: boolean;
+  srId?: string;
+  srName?: string;
 }
 
 const PAY_METHODS: { id: LedgerPaymentMethod; label: string }[] = [
@@ -63,7 +70,10 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
   ledgerEntries,
   staff,
   srOrders,
+  srCollectionRequests,
   isSrPortal = false,
+  srId = '',
+  srName = '',
 }) => {
   const [tab, setTab] = useState<'customers' | 'suppliers' | 'statement'>('customers');
   const [search, setSearch] = useState('');
@@ -90,13 +100,34 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
     if (srFilter === 'all') return null;
     const selected = srOptions.find((sr) => sr.id === srFilter);
     const ids = new Set<string>();
+    ledgerEntries.forEach((entry) => {
+      if (entry.partyType !== 'customer') return;
+      const matchesSr = entry.srId === srFilter ||
+        (!entry.srId && selected && entry.notes.includes(`SR ${selected.name}`));
+      if (matchesSr) ids.add(entry.partyId);
+    });
     srOrders.forEach((order) => {
       if (order.srId === srFilter || (!order.srId && `name:${order.srName}` === srFilter) || (selected && order.srName === selected.name)) {
         if (order.customerId) ids.add(order.customerId);
       }
     });
     return ids;
-  }, [srFilter, srOptions, srOrders]);
+  }, [srFilter, srOptions, srOrders, ledgerEntries]);
+
+  const customerDueBySr = useMemo(() => {
+    if (srFilter === 'all') return null;
+    const selected = srOptions.find((sr) => sr.id === srFilter);
+    const balances = new Map<string, number>();
+    ledgerEntries.forEach((entry) => {
+      if (entry.partyType !== 'customer') return;
+      const matchesSr = entry.srId === srFilter ||
+        (!entry.srId && selected && entry.notes.includes(`SR ${selected.name}`));
+      if (!matchesSr) return;
+      const sign = entry.entryType === 'customer_collection' ? -1 : 1;
+      balances.set(entry.partyId, (balances.get(entry.partyId) || 0) + sign * Number(entry.amount || 0));
+    });
+    return balances;
+  }, [srFilter, srOptions, ledgerEntries]);
 
   const [actionModal, setActionModal] = useState<{
     mode: 'collect_customer' | 'add_customer_due' | 'pay_supplier' | 'add_supplier_due';
@@ -109,6 +140,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [reviewingRequest, setReviewingRequest] = useState<string | null>(null);
 
   const deleteLedgerRecord = async (entry: LedgerEntry) => {
     const label = `${entry.reference || entry.partyName} ledger entry`;
@@ -161,7 +193,8 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
       .filter((c) => {
         if (marketFilter !== 'all' && c.marketArea?.trim() !== marketFilter) return false;
         if (customerIdsForSr && !customerIdsForSr.has(c.id)) return false;
-        if (onlyWithDue && Number(c.balanceDue || 0) <= 0) return false;
+        const due = customerDueBySr ? (customerDueBySr.get(c.id) || 0) : Number(c.balanceDue || 0);
+        if (onlyWithDue && due <= 0) return false;
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
@@ -170,8 +203,8 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
           c.phone.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => Number(b.balanceDue || 0) - Number(a.balanceDue || 0));
-  }, [customers, search, onlyWithDue, marketFilter, customerIdsForSr]);
+      .sort((a, b) => (customerDueBySr ? (customerDueBySr.get(b.id) || 0) : Number(b.balanceDue || 0)) - (customerDueBySr ? (customerDueBySr.get(a.id) || 0) : Number(a.balanceDue || 0)));
+  }, [customers, search, onlyWithDue, marketFilter, customerIdsForSr, customerDueBySr]);
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -239,10 +272,14 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
     setSaving(true);
     try {
       if (actionModal.mode === 'collect_customer' && actionModal.customer) {
-        await collectCustomerDue(shop.id, actionModal.customer, amount, method, reference, notes);
-        showToast(
-          `Collected ${formatBDT(amount)} from ${actionModal.customer.shopName || actionModal.customer.name}.`
-        );
+        if (isSrPortal) {
+          if (!srId) throw new Error('SR account could not be identified. Please sign in again.');
+          await submitSrCustomerCollection(shop.id, shop.ownerId, srId, srName, actionModal.customer, amount, method, reference, notes);
+          showToast(`Collection request for ${formatBDT(amount)} sent to the owner for approval.`);
+        } else {
+          await collectCustomerDue(shop.id, actionModal.customer, amount, method, reference, notes);
+          showToast(`Collected ${formatBDT(amount)} from ${actionModal.customer.shopName || actionModal.customer.name}.`);
+        }
       } else if (actionModal.mode === 'add_customer_due' && actionModal.customer) {
         await addManualCustomerDue(shop.id, actionModal.customer, amount, reference, notes);
         showToast(
@@ -260,8 +297,23 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
         );
       }
       setActionModal(null);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not record the due action.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const reviewSrCollection = async (request: SrCollectionRequest, decision: 'approve' | 'reject') => {
+    if (reviewingRequest) return;
+    setReviewingRequest(request.id);
+    try {
+      await decideSrCustomerCollection(shop.id, request.id, decision);
+      showToast(decision === 'approve' ? 'SR collection approved and account updated.' : 'SR collection request rejected.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not review SR collection.');
+    } finally {
+      setReviewingRequest(null);
     }
   };
 
@@ -338,6 +390,29 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
         </p>
       )}
 
+      {!isSrPortal && srCollectionRequests.some((request) => request.status === 'pending') && (
+        <section className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+          <div className="border-b border-amber-100 bg-amber-50 px-4 py-3">
+            <h2 className="text-sm font-bold text-amber-950">SR customer collection approvals ({srCollectionRequests.filter((request) => request.status === 'pending').length})</h2>
+            <p className="mt-0.5 text-xs text-amber-800">Approved collections update the main customer due and ledger.</p>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {srCollectionRequests.filter((request) => request.status === 'pending').map((request) => (
+              <div key={request.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{request.partyName} <span className="font-normal text-slate-500">· SR {request.srName}</span></p>
+                  <p className="mt-1 text-xs text-slate-500">{formatBDT(request.amount)} · {request.paymentMethod}{request.reference ? ` · ${request.reference}` : ''}{request.notes ? ` · ${request.notes}` : ''}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" disabled={reviewingRequest !== null} onClick={() => void reviewSrCollection(request, 'reject')} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 disabled:opacity-50"><X className="h-3.5 w-3.5"/>Reject</button>
+                  <button type="button" disabled={reviewingRequest !== null} onClick={() => void reviewSrCollection(request, 'approve')} className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5"/>{reviewingRequest === request.id ? 'Saving…' : 'Approve'}</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* 4-Column Commercial KPI Cards */}
       <div className={`grid grid-cols-2 ${isSrPortal ? 'lg:grid-cols-2' : 'lg:grid-cols-4'} gap-4`}>
         <div className="p-4 sm:p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
@@ -384,7 +459,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
               tab === 'customers' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
             }`}
           >
-            Customer Due ({marketFilter === 'all' ? summary.customerDueCount : filteredCustomers.filter((c) => Number(c.balanceDue || 0) > 0).length})
+            Customer Due ({marketFilter === 'all' && srFilter === 'all' ? summary.customerDueCount : filteredCustomers.filter((c) => (customerDueBySr ? (customerDueBySr.get(c.id) || 0) : Number(c.balanceDue || 0)) > 0).length})
           </button>
           {!isSrPortal && <button
             type="button"
@@ -472,13 +547,13 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                     <th className="py-3 px-4">Customer / Retailer Shop</th>
                     <th className="py-3 px-4">Market &amp; Phone</th>
                     <th className="py-3 px-4 text-right">Total Billed</th>
-                    <th className="py-3 px-4 text-right">Current Due (Baki)</th>
+                    <th className="py-3 px-4 text-right">{srFilter === 'all' ? 'Current Due (Baki)' : 'This SR Due (Baki)'}</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {filteredCustomers.map((c) => {
-                    const due = Number(c.balanceDue || 0);
+                    const due = customerDueBySr ? (customerDueBySr.get(c.id) || 0) : Number(c.balanceDue || 0);
                     return (
                       <tr key={c.id} className="hover:bg-slate-50/70">
                         <td className="py-3 px-4">
@@ -506,7 +581,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            {!isSrPortal && due > 0 && (
+                            {(isSrPortal || srFilter === 'all') && due > 0 && (
                               <button
                                 type="button"
                                 onClick={() => openModal('collect_customer', { customer: c })}
@@ -515,7 +590,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                                 Collect Due
                               </button>
                             )}
-                            <button
+                            {srFilter === 'all' && <button
                               type="button"
                               onClick={() => openModal('add_customer_due', { customer: c })}
                               title="Add opening / previous baki"
@@ -523,7 +598,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                             >
                               <Plus className="w-3 h-3" />
                               <span>Due</span>
-                            </button>
+                            </button>}
                             {!isSrPortal && <button
                               type="button"
                               onClick={() => viewPartyStatement(c.id)}
@@ -756,7 +831,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
                   {actionModal.mode === 'collect_customer'
-                    ? 'Collect Customer Due (Baki)'
+                    ? isSrPortal ? 'Submit Customer Due Collection' : 'Collect Customer Due (Baki)'
                     : actionModal.mode === 'add_customer_due'
                       ? 'Add Previous Customer Due'
                       : actionModal.mode === 'pay_supplier'
@@ -780,11 +855,11 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
 
             <div className="p-5 space-y-4 text-sm">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-xs">
-                <span className="text-slate-600">Current Balance Due</span>
+                <span className="text-slate-600">{isSrPortal ? 'Your SR Due' : srFilter !== 'all' ? 'This SR Due' : 'Current Balance Due'}</span>
                 <span className="font-mono font-bold text-slate-900 tabular-nums">
                   {formatBDT(
                     actionModal.customer
-                      ? Number(actionModal.customer.balanceDue || 0)
+                      ? (customerDueBySr ? (customerDueBySr.get(actionModal.customer.id) || 0) : Number(actionModal.customer.balanceDue || 0))
                       : Number(actionModal.supplier?.balanceDue || 0)
                   )}
                 </span>
@@ -800,7 +875,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                         setAmountInput(
                           String(
                             actionModal.customer
-                              ? Number(actionModal.customer.balanceDue || 0)
+                              ? (customerDueBySr ? (customerDueBySr.get(actionModal.customer.id) || 0) : Number(actionModal.customer.balanceDue || 0))
                               : Number(actionModal.supplier?.balanceDue || 0)
                           )
                         )
@@ -890,7 +965,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
                 disabled={saving}
                 className="min-h-[42px] px-5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
               >
-                {saving ? 'Recording...' : 'Record Ledger Entry'}
+                {saving ? 'Recording...' : isSrPortal && actionModal.mode === 'collect_customer' ? 'Send for Owner Approval' : 'Record Ledger Entry'}
               </button>
             </div>
           </form>

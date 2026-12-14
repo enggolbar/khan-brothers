@@ -551,6 +551,54 @@ function getSrCustomerActivity(entries, user) {
   return activity;
 }
 
+app.post('/api/sr-collection-requests/:id/decision', async (req,res) => {
+  const shopId=String(req.body?.shopId||'');
+  const decision=req.body?.decision;
+  if(!['approve','reject'].includes(decision)) return res.status(400).json({error:'Invalid collection decision.'});
+  if(req.user.role==='sr' || req.user.role==='super_admin' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
+  const requestId=String(req.params.id||'');
+  const requestPath=`shops/${shopId}/srCollectionRequests`;
+  const conn=await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [requestRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=? FOR UPDATE',[shopId,requestPath,requestId]);
+    if(!requestRows[0]) throw new Error('SR collection request not found.');
+    const request={id:requestId,...JSON.parse(requestRows[0].data_json)};
+    if(request.status!=='pending') throw new Error('This SR collection request has already been reviewed.');
+    const now=new Date().toISOString();
+    if(decision==='reject') {
+      const rejected={...request,status:'rejected',reviewedBy:req.user.uid,updatedAt:now};
+      await conn.execute('UPDATE kb_documents SET data_json=? WHERE shop_id=? AND collection_path=? AND doc_id=?',[JSON.stringify(rejected),shopId,requestPath,requestId]);
+      await conn.commit();
+      return res.json({ok:true,status:'rejected'});
+    }
+    const amount=Number(request.amount);
+    if(!Number.isFinite(amount)||amount<=0||amount>10000000||request.partyType!=='customer'||!request.srId||!request.partyId) throw new Error('Invalid SR collection request.');
+    const customerPath=`shops/${shopId}/customers`;
+    const [customerRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=? FOR UPDATE',[shopId,customerPath,request.partyId]);
+    if(!customerRows[0]) throw new Error('Retailer account not found.');
+    const customer=JSON.parse(customerRows[0].data_json);
+    const ledgerPath=`shops/${shopId}/ledgerEntries`;
+    const [ledgerRows]=await conn.execute('SELECT doc_id,data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[shopId,ledgerPath]);
+    const srActivity=getSrCustomerActivity(ledgerRows.map(shape),{staffId:request.srId,displayName:request.srName,allowLegacyNameMatch:false}).get(request.partyId);
+    const srDue=Number(srActivity?.balanceDue||0);
+    const totalDue=Number(customer.balanceDue||0);
+    if(amount>srDue+0.001||amount>totalDue+0.001) throw new Error('Collection amount is higher than the approved customer due.');
+    const updatedCustomer={...customer,balanceDue:Number(Math.max(0,totalDue-amount).toFixed(2)),updatedAt:now};
+    const approved={...request,status:'approved',reviewedBy:req.user.uid,updatedAt:now};
+    const ledgerId=`led_${crypto.randomUUID()}`;
+    const collection={id:ledgerId,shopId,ownerId:req.user.uid,srId:request.srId,srName:request.srName,partyType:'customer',partyId:request.partyId,partyName:request.partyName,entryType:'customer_collection',amount:Number(amount.toFixed(2)),paymentMethod:['cash','bkash','nagad','bank'].includes(request.paymentMethod)?request.paymentMethod:'cash',reference:String(request.reference||`SR-COL-${requestId.slice(-8)}`).slice(0,60),notes:`SR ${request.srName} collection approved${request.notes?`: ${String(request.notes).slice(0,140)}`:''}`,entryDate:new Date().toISOString().slice(0,10),createdAt:now,updatedAt:now};
+    await conn.execute('UPDATE kb_documents SET data_json=? WHERE shop_id=? AND collection_path=? AND doc_id=?',[JSON.stringify(updatedCustomer),shopId,customerPath,request.partyId]);
+    await conn.execute('UPDATE kb_documents SET data_json=? WHERE shop_id=? AND collection_path=? AND doc_id=?',[JSON.stringify(approved),shopId,requestPath,requestId]);
+    await conn.execute('INSERT INTO kb_documents(shop_id,collection_path,doc_id,owner_id,data_json) VALUES(?,?,?,?,?)',[shopId,ledgerPath,ledgerId,req.user.uid,JSON.stringify(collection)]);
+    await conn.commit();
+    res.json({ok:true,status:'approved',ledgerEntryId:ledgerId});
+  } catch(error) {
+    await conn.rollback();
+    res.status(400).json({error:error.message});
+  } finally { conn.release(); }
+});
+
 app.get('/api/docs', async (req, res) => {
   try {
     const parts = parsePath(req.query.path);
@@ -565,7 +613,7 @@ app.get('/api/docs', async (req, res) => {
     }
     if (parts[0] !== 'shops' || parts.length < 3 || !(await authorizeShop(req.user.uid, parts[1]))) return res.status(403).json({ error: 'Access denied' });
     if(req.user.role==='sr') {
-      const allowed=['branches','products','customers','staff','srOrders','ledgerEntries'];
+      const allowed=['branches','products','customers','staff','srOrders','ledgerEntries','srCollectionRequests'];
       if(parts[1]!==req.user.shopId) return res.status(403).json({error:'Access denied'});
       if(parts.length!==3 || !allowed.includes(parts[2])) return res.json([]);
     }
@@ -586,6 +634,7 @@ app.get('/api/docs', async (req, res) => {
         const srScope=await getSrLedgerScope(parts[1],req.user);
         docs=docs.filter((doc)=>isLedgerEntryForSr(doc,srScope) && ['sr_delivery','customer_collection','opening_due'].includes(doc.entryType));
       }
+      if(parts[2]==='srCollectionRequests') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
       if(parts[2]==='products') docs=docs.map(({costPrice,...doc})=>doc);
     }
     if(parts[2]==='staff') docs=docs.map(({pinCode,pinHash,...doc})=>doc);
@@ -605,7 +654,19 @@ app.post('/api/batch', async (req, res) => {
       if(req.user.role==='sr') {
         const coll=parts.slice(2,-1).join('/');
         if(parts[0]!=='shops' || parts[1]!==req.user.shopId || parts.length!==4) throw new Error('Access denied');
-        if(coll==='ledgerEntries' && op.type==='set') {
+        if(coll==='srCollectionRequests' && op.type==='set') {
+          const amount=Number(payload.amount), customerId=String(payload.partyId||'');
+          if(payload.status!=='pending'||payload.partyType!=='customer'||!Number.isFinite(amount)||amount<=0||amount>10000000) throw new Error('SR accounts can only submit a valid customer collection request.');
+          const [customerRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,`shops/${req.user.shopId}/customers`,customerId]);
+          if(!customerRows[0]) throw new Error('Retailer account not found.');
+          const customer=JSON.parse(customerRows[0].data_json);
+          const [ledgerRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[req.user.shopId,`shops/${req.user.shopId}/ledgerEntries`]);
+          const srActivity=getSrCustomerActivity(ledgerRows.map(shape),{...req.user,allowLegacyNameMatch:false}).get(customerId);
+          const [pendingRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[req.user.shopId,`shops/${req.user.shopId}/srCollectionRequests`]);
+          const pending=pendingRows.map(shape).filter((item)=>item.status==='pending'&&item.srId===req.user.staffId&&item.partyId===customerId).reduce((sum,item)=>sum+Number(item.amount||0),0);
+          if(amount>Number(srActivity?.balanceDue||0)-pending+0.001) throw new Error('Collection request exceeds this SR’s remaining due.');
+          Object.assign(payload,{shopId:req.user.shopId,ownerId:req.user.uid,srId:req.user.staffId,srName:req.user.displayName,partyName:customer.shopName?`${customer.shopName} (${customer.name})`:customer.name,amount:Number(amount.toFixed(2)),paymentMethod:['cash','bkash','nagad','bank'].includes(payload.paymentMethod)?payload.paymentMethod:'cash',reference:String(payload.reference||'').slice(0,60),notes:String(payload.notes||'').slice(0,200)});
+        } else if(coll==='ledgerEntries' && op.type==='set') {
           const amount=Number(payload.amount);
           if(payload.entryType!=='opening_due' || payload.partyType!=='customer' || payload.paymentMethod!=='credit' || !Number.isFinite(amount) || amount<=0 || amount>10000000) throw new Error('SR accounts can only add a valid customer due entry.');
           const customerId=String(payload.partyId||'');
@@ -660,7 +721,7 @@ app.post('/api/batch', async (req, res) => {
           if(typeof payload.marketArea!=='string') throw new Error('Customer must be assigned to a market route.');
           payload.createdByStaffId=req.user.staffId; payload.ownerId=req.user.uid;
         } else {
-          throw new Error('SR accounts can only create orders/customers or add customer due.');
+          throw new Error('SR accounts can only create orders/customers, add customer due, or request a due collection.');
         }
         if(op.type==='set') {
           const [existing]=await conn.execute('SELECT doc_id FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[req.user.shopId,parts.slice(0,-1).join('/'),parts.at(-1)]);

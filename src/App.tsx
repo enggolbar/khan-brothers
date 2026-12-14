@@ -37,6 +37,7 @@ import {
   type Sale,
   type Shift,
   type Shop,
+  type SrCollectionRequest,
   type SrOrder,
   type StaffMember,
   type Supplier,
@@ -262,6 +263,7 @@ export default function App() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [srOrders, setSrOrders] = useState<SrOrder[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  const [srCollectionRequests, setSrCollectionRequests] = useState<SrCollectionRequest[]>([]);
 
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [newShopModalOpen, setNewShopModalOpen] = useState(false);
@@ -327,6 +329,7 @@ export default function App() {
         setStaff([]);
         setSrOrders([]);
         setLedgerEntries([]);
+        setSrCollectionRequests([]);
         provisioningRef.current = false;
         migratedKhanRef.current = false;
       }
@@ -408,6 +411,7 @@ export default function App() {
     const staffPath = `shops/${activeShopId}/staff`;
     const srOrdersPath = `shops/${activeShopId}/srOrders`;
     const ledgerPath = `shops/${activeShopId}/ledgerEntries`;
+    const srCollectionRequestsPath = `shops/${activeShopId}/srCollectionRequests`;
 
     const unsubs = [
       onSnapshot(
@@ -552,6 +556,17 @@ export default function App() {
           );
         },
         (e) => reportErr(e, ledgerPath)
+      ),
+      onSnapshot(
+        query(collection(db, srCollectionRequestsPath), where('ownerId', '==', uid)),
+        (snap) => {
+          setSrCollectionRequests(
+            snap.docs
+              .map((d) => ({ id: d.id, ...(d.data() as Omit<SrCollectionRequest, 'id'>) }))
+              .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))
+          );
+        },
+        (e) => reportErr(e, srCollectionRequestsPath)
       ),
     ];
 
@@ -706,6 +721,7 @@ export default function App() {
     setStaff([]);
     setSrOrders([]);
     setLedgerEntries([]);
+    setSrCollectionRequests([]);
     provisioningRef.current = false;
     migratedKhanRef.current = false;
   };
@@ -1074,7 +1090,10 @@ export default function App() {
               ledgerEntries={ledgerEntries}
               staff={staff}
               srOrders={srOrders}
+              srCollectionRequests={srCollectionRequests}
               isSrPortal={user.role==='sr'}
+              srId={user.staffId}
+              srName={user.displayName}
             />
           )}
 

@@ -568,6 +568,61 @@ export async function collectCustomerDue(
   }
 }
 
+export async function submitSrCustomerCollection(
+  shopId: string,
+  ownerId: string,
+  srId: string,
+  srName: string,
+  customer: Customer,
+  amount: number,
+  paymentMethod: LedgerPaymentMethod,
+  reference = '',
+  notes = ''
+): Promise<void> {
+  const safeAmount = Number(Math.max(0, amount).toFixed(2));
+  if (safeAmount <= 0) return;
+  const id = createSafeId('srcoll');
+  try {
+    await setDoc(doc(db, 'shops', shopId, 'srCollectionRequests', id), {
+      shopId,
+      ownerId,
+      srId: sanitizeStr(srId, 128),
+      srName: sanitizeStr(srName, 100),
+      partyType: 'customer',
+      partyId: customer.id,
+      partyName: sanitizeStr(customer.shopName ? `${customer.shopName} (${customer.name})` : customer.name, 100),
+      amount: safeAmount,
+      paymentMethod: paymentMethod === 'credit' ? 'cash' : paymentMethod,
+      reference: sanitizeStr(reference, 60),
+      notes: sanitizeStr(notes, 200),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleDataError(error, OperationType.CREATE, `shops/${shopId}/srCollectionRequests/${id}`);
+  }
+}
+
+export async function decideSrCustomerCollection(
+  shopId: string,
+  requestId: string,
+  decision: 'approve' | 'reject'
+): Promise<void> {
+  try {
+    const response = await fetch(`/api/sr-collection-requests/${encodeURIComponent(requestId)}/decision`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shopId, decision }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'Could not review SR collection.');
+  } catch (error) {
+    handleDataError(error, OperationType.UPDATE, `shops/${shopId}/srCollectionRequests/${requestId}`);
+  }
+}
+
 export async function addManualCustomerDue(
   shopId: string,
   customer: Customer,

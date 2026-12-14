@@ -295,6 +295,8 @@ export interface LedgerEntry {
   id: string;
   shopId: string;
   ownerId: string;
+  srId?: string;
+  srName?: string;
   partyType: LedgerPartyType;
   partyId: string;
   partyName: string;
@@ -304,6 +306,24 @@ export interface LedgerEntry {
   reference: string;
   notes: string;
   entryDate: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface SrCollectionRequest {
+  id: string;
+  shopId: string;
+  ownerId: string;
+  srId: string;
+  srName: string;
+  partyType: 'customer';
+  partyId: string;
+  partyName: string;
+  amount: number;
+  paymentMethod: LedgerPaymentMethod;
+  reference: string;
+  notes: string;
+  status: 'pending' | 'approved' | 'rejected';
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
