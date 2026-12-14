@@ -771,6 +771,7 @@ export async function deliverSrOrderBatch(
       batch.set(doc(db, 'shops', shopId, 'ledgerEntries', createSafeId('led')), {
         shopId,
         ownerId,
+        srId: order.srId,
         partyType: 'customer',
         partyId: customer.id,
         partyName: partyLabel,
@@ -789,6 +790,7 @@ export async function deliverSrOrderBatch(
       batch.set(doc(db, 'shops', shopId, 'ledgerEntries', createSafeId('led')), {
         shopId,
         ownerId,
+        srId: order.srId,
         partyType: 'customer',
         partyId: customer.id,
         partyName: partyLabel,

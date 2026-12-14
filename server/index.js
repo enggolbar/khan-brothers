@@ -524,6 +524,32 @@ function sqlDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? new Date().toISOString().slice(0, 23).replace('T', ' ') : date.toISOString().slice(0, 23).replace('T', ' ');
 }
+function isLedgerEntryForSr(entry, user) {
+  if (entry.srId) return entry.srId === user.staffId;
+  return user.allowLegacyNameMatch !== false && String(entry.notes || '').includes(`SR ${user.displayName}`);
+}
+async function getSrLedgerScope(shopId, user) {
+  const [rows]=await pool.execute('SELECT doc_id,data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[shopId,`shops/${shopId}/staff`]);
+  const sameNameSrs=rows.map(shape).filter((member)=>member.role==='sr' && member.isActive && member.name===user.displayName);
+  return {...user,allowLegacyNameMatch:sameNameSrs.length===1};
+}
+function getSrCustomerActivity(entries, user) {
+  const activity = new Map();
+  for (const entry of entries) {
+    if (entry.partyType !== 'customer' || !isLedgerEntryForSr(entry, user)) continue;
+    const current = activity.get(entry.partyId) || { balanceDue: 0, totalSpent: 0, visitCount: 0, loyaltyPoints: 0 };
+    const amount = Number(entry.amount) || 0;
+    if (entry.entryType === 'sr_delivery') {
+      current.balanceDue += amount;
+      current.totalSpent += amount;
+      current.visitCount += 1;
+      current.loyaltyPoints += Math.floor(amount / 100);
+    } else if (entry.entryType === 'opening_due') current.balanceDue += amount;
+    else if (entry.entryType === 'customer_collection') current.balanceDue -= amount;
+    activity.set(entry.partyId, current);
+  }
+  return activity;
+}
 
 app.get('/api/docs', async (req, res) => {
   try {
@@ -550,8 +576,16 @@ app.get('/api/docs', async (req, res) => {
       if(parts[2]==='staff') docs=docs.filter((doc)=>doc.id===req.user.staffId).map(({pinCode,pinHash,...doc})=>doc);
       if(parts[2]==='branches') docs=docs.filter((doc)=>doc.name===req.user.branchName);
       if(parts[2]==='srOrders') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
-      if(parts[2]==='customers') { /* SRs can view all retailer accounts to place cross-market orders. */ }
-      if(parts[2]==='ledgerEntries') docs=docs.filter((doc)=>(doc.entryType==='sr_delivery'||doc.entryType==='customer_collection'||(doc.entryType==='opening_due'&&String(doc.notes||'').includes(`SR ${req.user.displayName}`))) && String(doc.notes||'').includes(`SR ${req.user.displayName}`));
+      if(parts[2]==='customers') {
+        const [ledgerRows]=await pool.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[parts[1],`shops/${parts[1]}/ledgerEntries`]);
+        const srScope=await getSrLedgerScope(parts[1],req.user);
+        const activity=getSrCustomerActivity(ledgerRows.map(shape),srScope);
+        docs=docs.map((customer)=>({...customer,...(activity.get(customer.id)||{balanceDue:0,totalSpent:0,visitCount:0,loyaltyPoints:0}),createdByStaffId:undefined}));
+      }
+      if(parts[2]==='ledgerEntries') {
+        const srScope=await getSrLedgerScope(parts[1],req.user);
+        docs=docs.filter((doc)=>isLedgerEntryForSr(doc,srScope) && ['sr_delivery','customer_collection','opening_due'].includes(doc.entryType));
+      }
       if(parts[2]==='products') docs=docs.map(({costPrice,...doc})=>doc);
     }
     if(parts[2]==='staff') docs=docs.map(({pinCode,pinHash,...doc})=>doc);
@@ -581,14 +615,20 @@ app.post('/api/batch', async (req, res) => {
           payload.ownerId=req.user.uid; payload.shopId=req.user.shopId;
           payload.partyName=customer.shopName ? `${customer.shopName} (${customer.name})` : customer.name;
           payload.amount=Number(amount.toFixed(2));
+          payload.srId=req.user.staffId;
           payload.notes=`SR ${req.user.displayName}${payload.notes ? `: ${String(payload.notes).slice(0,160)}` : ': Previous baki added'}`;
         } else if(coll==='customers' && op.type==='update') {
           const keys=Object.keys(payload);
           if(keys.some((key)=>!['balanceDue','updatedAt'].includes(key))) throw new Error('SR accounts can only update a customer due balance.');
           const [rows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=? FOR UPDATE',[req.user.shopId,`shops/${req.user.shopId}/customers`,parts.at(-1)]);
           if(!rows[0]) throw new Error('Retailer account not found.');
-          const previous=JSON.parse(rows[0].data_json), next=Number(payload.balanceDue), delta=next-Number(previous.balanceDue||0);
+          const previous=JSON.parse(rows[0].data_json), next=Number(payload.balanceDue);
+          const [ledgerRows]=await conn.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=?',[req.user.shopId,`shops/${req.user.shopId}/ledgerEntries`]);
+          const srScope=await getSrLedgerScope(req.user.shopId,req.user);
+          const ownActivity=getSrCustomerActivity(ledgerRows.map(shape),srScope).get(parts.at(-1));
+          const delta=next-Number(ownActivity?.balanceDue||0);
           if(!Number.isFinite(next) || delta<=0 || delta>10000000) throw new Error('SR accounts can only increase customer due.');
+          payload.balanceDue=Number((Number(previous.balanceDue||0)+delta).toFixed(2));
         } else if(coll==='srOrders' && op.type==='set') {
           if(payload.srId!==req.user.staffId || payload.status!=='pending') throw new Error('SR accounts can only submit their own pending orders.');
           const staff=await getSrMember(req.user.shopId,req.user.staffId);
