@@ -691,8 +691,8 @@ export default function App() {
     setUser(nextUser);
   });
 
-  const handleSrPhoneSignIn = (phone:string) => runAuthAction(async () => {
-    const nextUser=await signInWithSrPhone(phone);
+  const handleSrPhoneSignIn = (phone: string, pin: string) => runAuthAction(async () => {
+    const nextUser=await signInWithSrPhone(phone, pin);
     setUser(nextUser);
     setActiveTab('sr-orders');
   });

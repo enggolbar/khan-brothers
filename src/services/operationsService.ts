@@ -691,6 +691,7 @@ export interface CreateSrOrderInput {
   retailerShopName: string;
   customerPhone: string;
   items: SrOrderItem[];
+  orderDate: string;
   discountAmount: number;
   paidAmount: number;
   paymentMethod: SrOrderPaymentMethod;
@@ -705,6 +706,17 @@ export async function createSrOrder(
   const boundedItems = input.items.slice(0, 50);
   if (boundedItems.length === 0) {
     throw new Error('SR order requires at least one product line.');
+  }
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.orderDate);
+  const parsedOrderDate = dateParts ? new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3]), 12) : null;
+  const isValidDate = Boolean(parsedOrderDate && parsedOrderDate.getFullYear() === Number(dateParts?.[1])
+    && parsedOrderDate.getMonth() === Number(dateParts?.[2]) - 1
+    && parsedOrderDate.getDate() === Number(dateParts?.[3]));
+  const todayDhaka = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  if (!isValidDate || input.orderDate > todayDhaka) {
+    throw new Error('SR order date must be a valid date today or earlier.');
   }
 
   const orderId = createSafeId('sro');
@@ -739,7 +751,7 @@ export async function createSrOrder(
       paymentMethod: input.paymentMethod,
       status: 'pending',
       notes: sanitizeStr(input.notes, 240),
-      createdAt: serverTimestamp(),
+      createdAt: parsedOrderDate!,
       updatedAt: serverTimestamp(),
     });
     return orderId;
@@ -899,21 +911,21 @@ export async function seedRangamatiDistributionData(
       phone: '01815-412090',
       routeArea: 'Mainimukh Bazar & Dongudu',
       monthlySalary: 14000,
-      pinCode: '1101',
+      pinCode: '001101',
     },
     {
       name: 'Sujon Chakma',
       phone: '01718-654210',
       routeArea: 'Baghaichhari & Marishya Bazar',
       monthlySalary: 15000,
-      pinCode: '1102',
+      pinCode: '001102',
     },
     {
       name: 'Tanvir Ahmed',
       phone: '01914-882340',
       routeArea: 'Rangamati Sadar & Naniarchar',
       monthlySalary: 14500,
-      pinCode: '1103',
+      pinCode: '001103',
     },
   ];
 
@@ -1143,6 +1155,8 @@ export interface StaffInput {
   routeArea?: string;
   monthlySalary: number;
   isActive: boolean;
+  pinCode?: string;
+  pinCodeRequired?: boolean;
 }
 
 export async function upsertStaffMember(
@@ -1151,6 +1165,9 @@ export async function upsertStaffMember(
   input: StaffInput,
   existingId?: string
 ): Promise<string> {
+  if (input.role === 'sr' && (!existingId || input.pinCodeRequired || input.pinCode) && !/^\d{6}$/.test(input.pinCode || '')) {
+    throw new Error('SR login PIN must be exactly 6 digits.');
+  }
   const staffId = existingId || createSafeId('stf');
   const path = `shops/${shopId}/staff/${staffId}`;
   const ref = doc(db, 'shops', shopId, 'staff', staffId);
@@ -1163,6 +1180,7 @@ export async function upsertStaffMember(
     routeArea: sanitizeStr(input.routeArea || '', 100),
     monthlySalary: Number(Math.min(10000000, Math.max(0, Number(input.monthlySalary) || 0)).toFixed(2)),
     isActive: Boolean(input.isActive),
+    ...(input.role === 'sr' && input.pinCode ? { pinCode: input.pinCode } : {}),
   };
 
   try {

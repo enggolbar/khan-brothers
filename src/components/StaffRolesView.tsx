@@ -41,6 +41,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
     isActive: true,
   });
   const [saving, setSaving] = useState(false);
+  const [srPin, setSrPin] = useState('');
   const [addingRoute, setAddingRoute] = useState(false);
   const [newRouteName, setNewRouteName] = useState('');
   const [savingRoute, setSavingRoute] = useState(false);
@@ -68,6 +69,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
 
   const openCreate = (presetRole: StaffRole = 'sr') => {
     setEditing(null);
+    setSrPin('');
     setForm({
       name: '',
       phone: '',
@@ -82,6 +84,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
 
   const openEdit = (member: StaffMember) => {
     setEditing(member);
+    setSrPin('');
     setForm({
       name: member.name,
       phone: member.phone,
@@ -97,10 +100,13 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim() || saving) return;
+    const pinRequired = !editing || editing.role !== 'sr';
+    if (form.role === 'sr' && (pinRequired || srPin) && !/^\d{6}$/.test(srPin)) return;
     setSaving(true);
     try {
-      await upsertStaffMember(shop.id, shop.ownerId, form, editing?.id);
+      await upsertStaffMember(shop.id, shop.ownerId, { ...form, pinCodeRequired: pinRequired, ...(form.role === 'sr' && srPin ? { pinCode: srPin } : {}) }, editing?.id);
       setModalOpen(false);
+      setSrPin('');
     } finally {
       setSaving(false);
     }
@@ -343,6 +349,25 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
 
               {form.role === 'sr' && (
                 <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-lg">
+                  <div className="mb-3">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {editing ? 'New 6-digit SR PIN (optional)' : '6-digit SR PIN'}
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="new-password"
+                      required={!editing || editing.role !== 'sr'}
+                      pattern="[0-9]{6}"
+                      minLength={6}
+                      maxLength={6}
+                      value={srPin}
+                      onChange={(e) => setSrPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={editing ? 'Leave blank to keep current PIN' : 'Create a 6-digit login PIN'}
+                      className="w-full min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                    <p className="mt-1 text-[10px] text-slate-500">SR লগইনে নিবন্ধিত মোবাইল নম্বরের সঙ্গে এই PIN লাগবে।</p>
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Assigned Market Route

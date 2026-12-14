@@ -273,7 +273,7 @@ export interface StaffMember {
   branchName: string;
   routeArea?: string;
   monthlySalary: number;
-  pinCode: string;
+  pinCode?: string;
   isActive: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;

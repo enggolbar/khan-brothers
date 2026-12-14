@@ -76,8 +76,8 @@ export async function signInAsAdmin(email: string, password: string): Promise<Ap
   return result.user;
 }
 
-export async function signInWithSrPhone(phone: string): Promise<AppUser> {
-  const result = await authRequest<{user:AppUser}>('/sr-phone', {phone});
+export async function signInWithSrPhone(phone: string, pin: string): Promise<AppUser> {
+  const result = await authRequest<{user:AppUser}>('/sr-phone', {phone, pin});
   return result.user;
 }
 

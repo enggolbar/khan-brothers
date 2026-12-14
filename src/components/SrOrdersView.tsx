@@ -97,6 +97,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [discountInput, setDiscountInput] = useState('');
   const [advanceInput, setAdvanceInput] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
+  const [orderDate, setOrderDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const [deliverTarget, setDeliverTarget] = useState<SrOrder | null>(null);
@@ -108,6 +109,13 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [challanOrder, setChallanOrder] = useState<SrOrder | null>(null);
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const todayDateInput = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 
   const srStaff = useMemo(
     () => staff.filter((s) => s.role === 'sr' && s.isActive),
@@ -292,6 +300,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     setDiscountInput('');
     setAdvanceInput('');
     setOrderNotes('');
+    setOrderDate('');
     setQuickRetailerOpen(false);
     setCreateOpen(true);
   };
@@ -419,6 +428,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
         retailerShopName: customerObj?.shopName || customerObj?.name || 'Local Shop',
         customerPhone: customerObj?.phone || '',
         items: orderItems,
+        orderDate,
         discountAmount: draftTotals.discount,
         paidAmount: draftTotals.advance,
         paymentMethod: draftTotals.advance > 0 ? 'cash' : 'credit',
@@ -905,6 +915,20 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
             <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
               {/* SR & Route Selection */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="sr-order-date">
+                    Invoice Date
+                  </label>
+                  <input
+                    id="sr-order-date"
+                    type="date"
+                    required
+                    max={todayDateInput}
+                    value={orderDate}
+                    onChange={(e) => setOrderDate(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Field SR

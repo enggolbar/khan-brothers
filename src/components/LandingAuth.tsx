@@ -18,7 +18,7 @@ type LoginType = 'owner' | 'sr';
 
 interface LandingAuthProps {
   onEmailSignIn: (email: string, password: string) => Promise<void>;
-  onSrPhoneSignIn: (phone:string) => Promise<void>;
+  onSrPhoneSignIn: (phone: string, pin: string) => Promise<void>;
   onSignUp: (details: SignupFormData) => Promise<void>;
   onClearError: () => void;
   signingIn: boolean;
@@ -39,6 +39,7 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
   const [mode, setMode] = useState<AuthMode>('login');
   const [loginType, setLoginType] = useState<LoginType>('owner');
   const [srPhone, setSrPhone] = useState('');
+  const [srPin, setSrPin] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -70,7 +71,7 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
         setPassword('');
         setConfirmPassword('');
         setNotice('সাইনআপ অনুরোধ পাঠানো হয়েছে। সুপার অ্যাডমিন অনুমোদন করলে এই ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করতে পারবেন।');
-      } else if(loginType==='sr') await onSrPhoneSignIn(srPhone.trim());
+      } else if(loginType==='sr') await onSrPhoneSignIn(srPhone.trim(), srPin);
       else await onEmailSignIn(email.trim(), password);
     } catch {
       // The parent translates API errors and displays them in this form.
@@ -80,7 +81,7 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
   const heading = mode === 'signup' ? 'অ্যাকাউন্টের অনুরোধ পাঠান' : 'স্বাগতম';
   const subheading = mode === 'signup'
     ? 'আপনার ও দোকানের তথ্য দিন। সুপার অ্যাডমিন যাচাই করে অ্যাকাউন্ট চালু করবেন।'
-    : loginType==='sr' ? 'আপনার নিবন্ধিত SR মোবাইল নম্বর ব্যবহার করুন।' : 'আপনার অনুমোদিত অ্যাকাউন্ট দিয়ে সাইন ইন করুন।';
+    : loginType==='sr' ? 'নিবন্ধিত মোবাইল নম্বর ও ৬ সংখ্যার PIN দিয়ে সাইন ইন করুন।' : 'আপনার অনুমোদিত অ্যাকাউন্ট দিয়ে সাইন ইন করুন।';
 
   return (
     <main className="min-h-screen bg-[#f4f7f6] text-slate-900 lg:grid lg:grid-cols-[1.05fr_0.95fr]">
@@ -171,7 +172,10 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
                 </label>
               )}
 
-              {mode==='login' && loginType==='sr' && <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">SR-এর নিবন্ধিত মোবাইল নম্বর</span><span className="relative block"><Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input className={inputClass} type="tel" inputMode="tel" autoComplete="tel" value={srPhone} onChange={(e)=>setSrPhone(e.target.value)} placeholder="SR-এর মোবাইল নম্বর" required/></span></label>}
+              {mode==='login' && loginType==='sr' && <>
+                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">SR-এর নিবন্ধিত মোবাইল নম্বর</span><span className="relative block"><Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input className={inputClass} type="tel" inputMode="tel" autoComplete="tel" value={srPhone} onChange={(e)=>setSrPhone(e.target.value)} placeholder="SR-এর মোবাইল নম্বর" required/></span></label>
+                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700">৬ সংখ্যার PIN</span><span className="relative block"><LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input className={inputClass} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} value={srPin} onChange={(e)=>setSrPin(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="৬ সংখ্যার PIN লিখুন" required/></span></label>
+              </>}
 
               {(mode==='signup' || (mode==='login' && loginType==='owner')) && <label className="block">
                 <span className="mb-1.5 block text-xs font-semibold text-slate-700">ইমেইল</span>

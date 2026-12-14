@@ -202,7 +202,9 @@ async function getSrMember(shopId, staffId) {
 }
 app.post('/api/auth/sr-phone', limitAuthAttempts, async (req,res) => {
   const staffPhone=normalizePhone(req.body?.phone);
+  const pin=String(req.body?.pin||'');
   if(staffPhone.length<8 || staffPhone.length>15) return res.status(400).json({error:'সঠিক SR মোবাইল নম্বর দিন।'});
+  if(!/^\d{6}$/.test(pin)) return res.status(400).json({error:'৬ সংখ্যার PIN দিন।'});
   try {
     const [rows]=await pool.execute(`SELECT d.shop_id,d.doc_id,d.data_json,s.owner_id,s.name AS shop_name
       FROM kb_documents d
@@ -215,7 +217,8 @@ app.post('/api/auth/sr-phone', limitAuthAttempts, async (req,res) => {
     // across all shops instead of selecting an arbitrary tenant on collisions.
     if(matches.length!==1) return res.status(401).json({error:'এই মোবাইল নম্বরে একটিমাত্র সক্রিয় SR অ্যাকাউন্ট পাওয়া যায়নি। মালিকের সাথে যোগাযোগ করুন।'});
     const member=matches[0];
-    writeSession(req,res,{id:member.ownerId,sessionRole:'sr',shopId:member.shopId,staffId:member.id,phoneVersion:member.phone||''});
+    if(!member.pinHash || !await bcrypt.compare(pin, member.pinHash)) return res.status(401).json({error:'মোবাইল নম্বর বা PIN সঠিক নয়।'});
+    writeSession(req,res,{id:member.ownerId,sessionRole:'sr',shopId:member.shopId,staffId:member.id,phoneVersion:member.phone||'',pinVersion:member.pinUpdatedAt||member.pinHash});
     res.json({user:{uid:member.ownerId,email:'',displayName:member.name,role:'sr',businessName:member.shopName,shopId:member.shopId,staffId:member.id,staffPhone:member.phone,routeArea:member.routeArea||'',branchName:member.branchName||''}});
   } catch { res.status(500).json({error:'SR মোবাইল নম্বর দিয়ে সাইন ইন করা যায়নি।'}); }
 });
@@ -228,7 +231,7 @@ app.get('/api/auth/me', async (req,res) => {
     if(session.role==='sr') {
       const [owners]=await pool.execute('SELECT status FROM kb_users WHERE id=?',[session.uid]);
       const member=await getSrMember(session.shopId,session.staffId);
-      if(owners[0]?.status!=='active' || !member || !member.isActive || member.role!=='sr' || (member.phone||'')!==(session.phoneVersion||'')) { clearSession(req,res); return res.status(401).json({user:null}); }
+      if(owners[0]?.status!=='active' || !member || !member.isActive || member.role!=='sr' || (member.phone||'')!==(session.phoneVersion||'') || (member.pinUpdatedAt||member.pinHash||null)!==(session.pinVersion||null)) { clearSession(req,res); return res.status(401).json({user:null}); }
       const [shops]=await pool.execute('SELECT name FROM kb_shops WHERE id=? AND owner_id=?',[session.shopId,session.uid]);
       return res.json({user:{uid:session.uid,email:'',displayName:member.name,role:'sr',businessName:shops[0]?.name||'',shopId:session.shopId,staffId:session.staffId,staffPhone:member.phone,routeArea:member.routeArea||'',branchName:member.branchName||''}});
     }
@@ -250,7 +253,7 @@ app.use('/api', async (req, res, next) => {
     if(!user || user.status!=='active') { clearSession(req,res); return res.status(401).json({error:'অ্যাকাউন্ট সক্রিয় নেই।'}); }
     if(session.role==='sr') {
       const member=await getSrMember(session.shopId,session.staffId);
-      if(!member || !member.isActive || member.role!=='sr' || (member.phone||'')!==(session.phoneVersion||'')) { clearSession(req,res); return res.status(401).json({error:'SR account is inactive or phone changed.'}); }
+      if(!member || !member.isActive || member.role!=='sr' || (member.phone||'')!==(session.phoneVersion||'') || (member.pinUpdatedAt||member.pinHash||null)!==(session.pinVersion||null)) { clearSession(req,res); return res.status(401).json({error:'SR account is inactive or credentials changed.'}); }
       req.user={uid:user.id,email:'',displayName:member.name,role:'sr',shopId:session.shopId,staffId:session.staffId,staffPhone:member.phone,routeArea:member.routeArea||'',branchName:member.branchName||''};
     } else req.user = {uid:user.id,email:user.email,displayName:user.display_name,role:user.role};
     next();
@@ -756,6 +759,7 @@ app.post('/api/batch', async (req, res) => {
         const prior = old[0] ? JSON.parse(old[0].data_json) : {};
         const clean = { ...(op.type === 'update' ? prior : {}), ...payload, updatedAt:now };
         if(coll==='staff') {
+          if(payload.pinCode && !/^\d{6}$/.test(String(payload.pinCode))) throw new Error('SR login PIN must be exactly 6 digits.');
           let pinChanged=false;
           if(payload.pinCode) { clean.pinHash=await bcrypt.hash(String(payload.pinCode).slice(0,10),12); pinChanged=true; }
           else if(prior.pinCode && !prior.pinHash) { clean.pinHash=await bcrypt.hash(String(prior.pinCode).slice(0,10),12); pinChanged=true; }
