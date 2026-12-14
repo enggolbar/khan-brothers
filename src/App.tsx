@@ -43,7 +43,7 @@ import {
   type Supplier,
   type WorkspaceTab,
 } from './types/pos';
-import { createDefaultShop, updateShopProfile } from './services/posService';
+import { createDefaultShop, updateShopProductCategories, updateShopProfile } from './services/posService';
 import { LandingAuth } from './components/LandingAuth';
 import { SmartDashboardView } from './components/SmartDashboardView';
 import { PosTerminal } from './components/PosTerminal';
@@ -273,6 +273,7 @@ export default function App() {
 
   const provisioningRef = useRef(false);
   const migratedKhanRef = useRef(false);
+  const cleanedGroceriesCategoryShopsRef = useRef(new Set<string>());
   const quickJumpInputRef = useRef<HTMLInputElement>(null);
 
   if (runtimeError) {
@@ -584,7 +585,16 @@ export default function App() {
       (snap) => {
         const config = snap.docs.find((item) => item.id === 'productCategories');
         const categories = config?.data().productCategories;
-        setCategoryConfig({ shopId: activeShopId, categories: Array.isArray(categories) ? categories : [] });
+        const savedCategories = Array.isArray(categories) ? categories : [];
+        const cleanCategories = savedCategories.filter((category) => category !== 'Groceries');
+        setCategoryConfig({ shopId: activeShopId, categories: cleanCategories });
+        if (cleanCategories.length !== savedCategories.length && !cleanedGroceriesCategoryShopsRef.current.has(activeShopId)) {
+          cleanedGroceriesCategoryShopsRef.current.add(activeShopId);
+          void updateShopProductCategories(activeShopId, cleanCategories).catch((error) => {
+            cleanedGroceriesCategoryShopsRef.current.delete(activeShopId);
+            console.error('Could not remove the Groceries product category:', error);
+          });
+        }
         const brandDoc = snap.docs.find((item) => item.id === 'productBrands');
         const brands = brandDoc?.data().productBrands;
         setBrandConfig({ shopId: activeShopId, brands: Array.isArray(brands) ? brands : [] });

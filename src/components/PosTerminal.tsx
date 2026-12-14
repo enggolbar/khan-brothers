@@ -88,9 +88,9 @@ export const PosTerminal: React.FC<PosTerminalProps> = ({
 
   const categories = useMemo(() => {
     const present = new Set(activeProducts.map((p) => p.category));
-    const allowed = shop.productCategories || [...PRODUCT_CATEGORIES, ...Array.from(present).filter(
+    const allowed = (shop.productCategories || [...PRODUCT_CATEGORIES, ...Array.from(present).filter(
       (c) => !(PRODUCT_CATEGORIES as readonly string[]).includes(c)
-    )];
+    )]).filter((category) => category !== 'Groceries');
     const ordered = allowed.filter((c) => present.has(c));
     const extras: string[] = [];
     return ['All', ...ordered, ...extras];

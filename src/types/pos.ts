@@ -462,7 +462,6 @@ export const SAAS_PLANS: SaasPlanSpec[] = [
 ];
 
 export const PRODUCT_CATEGORIES = [
-  'Groceries',
   'Rice & Grains',
   'Pulses & Lentils',
   'Flour & Baking',
@@ -540,7 +539,7 @@ export const BD_STARTER_CATALOG: StarterProductSeed[] = [
     name: 'Aarong Miniket Rice 5 kg',
     barcode: '8941100500012',
     sku: 'GRC-RICE-5K',
-    category: 'Groceries',
+    category: 'Rice & Grains',
     unit: 'bag',
     costPrice: 365,
     sellingPrice: 415,
@@ -552,7 +551,7 @@ export const BD_STARTER_CATALOG: StarterProductSeed[] = [
     name: 'Chinigura Aromatic Rice 1 kg',
     barcode: '8941100500029',
     sku: 'GRC-CHIN-1K',
-    category: 'Groceries',
+    category: 'Rice & Grains',
     unit: 'pack',
     costPrice: 138,
     sellingPrice: 165,
@@ -588,7 +587,7 @@ export const BD_STARTER_CATALOG: StarterProductSeed[] = [
     name: 'ACI Pure Vacuum Salt 1 kg',
     barcode: '8941100500050',
     sku: 'GRC-SALT-1K',
-    category: 'Groceries',
+    category: 'Salt & Sugar',
     unit: 'pack',
     costPrice: 34,
     sellingPrice: 42,
@@ -600,7 +599,7 @@ export const BD_STARTER_CATALOG: StarterProductSeed[] = [
     name: 'Fresh Refined Sugar 1 kg',
     barcode: '8941100500067',
     sku: 'GRC-SUGR-1K',
-    category: 'Groceries',
+    category: 'Salt & Sugar',
     unit: 'pack',
     costPrice: 124,
     sellingPrice: 140,

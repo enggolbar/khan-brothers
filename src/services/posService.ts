@@ -650,7 +650,7 @@ export async function updateShopProfile(shopId: string, input: ShopProfileInput)
 }
 
 export async function updateShopProductCategories(shopId: string, categories: string[]): Promise<void> {
-  const cleanCategories = Array.from(new Set(categories.map((category) => sanitizeStr(category, 50)).filter(Boolean)));
+  const cleanCategories = Array.from(new Set(categories.map((category) => sanitizeStr(category, 50)).filter((category) => Boolean(category) && category !== 'Groceries')));
   try {
     await setDoc(doc(db, 'shops', shopId, 'settings', 'productCategories'), {
       productCategories: cleanCategories,

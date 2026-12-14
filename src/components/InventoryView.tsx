@@ -92,11 +92,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   const [savingBrands, setSavingBrands] = useState(false);
 
   const categories = useMemo(() => {
-    if (shop.productCategories) return shop.productCategories;
+    if (shop.productCategories) return shop.productCategories.filter((category) => category !== 'Groceries');
     const known = new Set<string>(PRODUCT_CATEGORIES);
     const existing = products.map((product) => product.category).filter(Boolean);
     const extra = Array.from(new Set(existing.filter((category) => !known.has(category)))).sort((a, b) => a.localeCompare(b));
-    return [...PRODUCT_CATEGORIES, ...extra];
+    return [...PRODUCT_CATEGORIES, ...extra.filter((category) => category !== 'Groceries')];
   }, [products, shop.productCategories]);
   const brandOptions = useMemo(() => {
     const brands = new Map<string, BrandOption>();
@@ -183,7 +183,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
     setCustomCategory(false);
     setForm({
       ...EMPTY_FORM,
-      category: categories[0] || '',
       barcode: generateBdBarcode(),
       sku: `SKU-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     });
