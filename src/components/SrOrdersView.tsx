@@ -86,6 +86,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
 
   const [pickerProductId, setPickerProductId] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const [selectedBrand, setSelectedBrand] = useState('');
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pickerUnit, setPickerUnit] = useState('');
   const [pickerQty, setPickerQty] = useState('1');
@@ -119,12 +120,19 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
 
   const matchingProducts = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase();
-    const matches = query
-      ? products.filter((product) => [product.name, product.sku, product.barcode, product.brand, product.category]
-          .some((value) => value?.toLocaleLowerCase().includes(query)))
+    const brandProducts = isSrPortal && selectedBrand
+      ? products.filter((product) => (product.brand?.trim() || 'Other') === selectedBrand)
       : products;
+    const matches = query
+      ? brandProducts.filter((product) => [product.name, product.sku, product.barcode, product.brand, product.category]
+          .some((value) => value?.toLocaleLowerCase().includes(query)))
+      : brandProducts;
     return matches.slice(0, 60);
-  }, [products, productSearch]);
+  }, [products, productSearch, isSrPortal, selectedBrand]);
+  const productBrands = useMemo(
+    () => [...new Set(products.map((product) => product.brand?.trim() || 'Other'))].sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
 
   const customersMap = useMemo(() => {
     const map = new Map<string, Customer>();
@@ -272,12 +280,13 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     const initialRoute = defaultSr?.routeArea || RANGAMATI_ROUTES[0];
     setSelectedCustomerId(customers.find((customer) => customer.marketArea?.trim() === initialRoute)?.id || '');
     setOrderItems([]);
-    setPickerProductId(products[0]?.id || '');
-    setProductSearch(products[0]?.name || '');
+    setPickerProductId(isSrPortal ? '' : products[0]?.id || '');
+    setProductSearch(isSrPortal ? '' : products[0]?.name || '');
+    setSelectedBrand('');
     setProductPickerOpen(false);
-    setPickerUnit(products[0]?.unit || '');
+    setPickerUnit(isSrPortal ? '' : products[0]?.unit || '');
     setPickerQty('1');
-    setPickerPrice(products[0] ? String(products[0].sellingPrice) : '');
+    setPickerPrice(!isSrPortal && products[0] ? String(products[0].sellingPrice) : '');
     setDiscountInput('');
     setAdvanceInput('');
     setOrderNotes('');
@@ -1040,33 +1049,49 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                       <input
                         type="search"
                         role="combobox"
-                        aria-label="Search products by name, SKU, barcode, brand, or category"
+                        aria-label={isSrPortal && !selectedBrand ? 'Choose a product brand' : 'Search products by name, SKU, barcode, or category'}
                         aria-expanded={productPickerOpen}
                         aria-controls="sr-product-search-results"
                         aria-autocomplete="list"
-                        value={productSearch}
+                        value={isSrPortal && !selectedBrand ? '' : productSearch}
                         onFocus={() => setProductPickerOpen(true)}
                         onChange={(e) => {
+                          if (isSrPortal && !selectedBrand) return;
                           setProductSearch(e.target.value);
                           setPickerProductId('');
                           setProductPickerOpen(true);
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Escape') setProductPickerOpen(false);
-                          if (e.key === 'Enter' && productPickerOpen && matchingProducts[0]) {
+                          if (e.key === 'Enter' && productPickerOpen && isSrPortal && !selectedBrand && productBrands[0]) {
+                            e.preventDefault();
+                            setSelectedBrand(productBrands[0]);
+                            setProductSearch('');
+                          } else if (e.key === 'Enter' && productPickerOpen && matchingProducts[0]) {
                             e.preventDefault();
                             handleProductPickChange(matchingProducts[0].id);
                           }
                         }}
-                        placeholder="Search product name, SKU or barcode..."
+                        readOnly={isSrPortal && !selectedBrand}
+                        placeholder={isSrPortal && !selectedBrand ? 'Click to choose a brand...' : 'Search product name, SKU or barcode...'}
                         className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg"
                       />
                     </div>
+                    {isSrPortal && selectedBrand && (
+                      <button type="button" onClick={() => { setSelectedBrand(''); setProductSearch(''); setPickerProductId(''); setProductPickerOpen(true); }} className="mt-1 text-[10px] font-medium text-emerald-700 hover:underline">
+                        Brand: {selectedBrand} · Change brand
+                      </button>
+                    )}
                     {productPickerOpen && (
                       <>
                         <button type="button" aria-label="Close product search results" className="fixed inset-0 z-20 cursor-default" onClick={() => setProductPickerOpen(false)} />
                         <div id="sr-product-search-results" role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl">
-                          {matchingProducts.length ? matchingProducts.map((product) => (
+                          {isSrPortal && !selectedBrand ? productBrands.length ? productBrands.map((brand) => (
+                            <button key={brand} type="button" role="option" aria-selected={false} onClick={() => { setSelectedBrand(brand); setProductSearch(''); setPickerProductId(''); setProductPickerOpen(true); }} className="flex w-full items-center justify-between rounded-md px-2.5 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-emerald-50 focus:bg-emerald-50 focus:outline-none">
+                              <span>{brand}</span>
+                              <span className="text-[10px] font-normal text-slate-500">{products.filter((product) => (product.brand?.trim() || 'Other') === brand).length} products</span>
+                            </button>
+                          )) : <p className="px-3 py-4 text-center text-xs text-slate-500">No brands available</p> : matchingProducts.length ? matchingProducts.map((product) => (
                             <button
                               key={product.id}
                               type="button"
