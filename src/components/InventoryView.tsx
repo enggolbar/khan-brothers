@@ -19,6 +19,7 @@ import {
   type Shop,
   formatBDT,
   generateBdBarcode,
+  quantityInPrimaryUnits,
   secondaryUnitsPerPrimary,
 } from '../types/pos';
 import {
@@ -83,6 +84,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   const [seeding, setSeeding] = useState(false);
   const [restockTarget, setRestockTarget] = useState<Product | null>(null);
   const [restockDelta, setRestockDelta] = useState('10');
+  const [restockUnit, setRestockUnit] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -305,11 +307,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
   const handleConfirmRestock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restockTarget) return;
-    const delta = Number(restockDelta) || 0;
+    const enteredQuantity = Number(restockDelta);
+    if (!Number.isFinite(enteredQuantity) || enteredQuantity === 0) return;
+    const delta = quantityInPrimaryUnits(restockTarget, enteredQuantity, restockUnit || restockTarget.unit);
     const nextStock = Math.max(0, restockTarget.stock + delta);
     await adjustProductStock(shop.id, restockTarget.id, nextStock);
     setRestockTarget(null);
     setRestockDelta('10');
+    setRestockUnit('');
   };
 
   const handleConfirmDelete = async () => {
@@ -557,6 +562,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                               onClick={() => {
                                 setRestockTarget(p);
                                 setRestockDelta('10');
+                                setRestockUnit(p.unit);
                               }}
                               className="px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-md cursor-pointer"
                             >
@@ -626,6 +632,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                         onClick={() => {
                           setRestockTarget(p);
                           setRestockDelta('10');
+                          setRestockUnit(p.unit);
                         }}
                         className="min-h-[36px] px-3 py-1 font-semibold text-emerald-800 bg-emerald-50 rounded-lg"
                       >
@@ -995,19 +1002,34 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
               <h3 className="font-display text-base font-bold text-slate-900">Adjust Stock</h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {restockTarget.name} · Current: {restockTarget.stock} {restockTarget.unit}
+                {restockTarget.secondaryUnit ? ` (${Number((restockTarget.stock * secondaryUnitsPerPrimary(restockTarget)).toFixed(4))} ${restockTarget.secondaryUnit})` : ''}
               </p>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Quantity to add (use negative to deduct)
+                Quantity to add or deduct
               </label>
-              <input
-                type="number"
-                required
-                value={restockDelta}
-                onChange={(e) => setRestockDelta(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 font-mono text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700 tabular-nums"
-              />
+              <div className="grid grid-cols-[1fr_130px] gap-2">
+                <input
+                  type="number"
+                  required
+                  step="any"
+                  value={restockDelta}
+                  onChange={(e) => setRestockDelta(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-2 font-mono text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700 tabular-nums"
+                />
+                <select
+                  aria-label="Stock adjustment unit"
+                  value={restockUnit || restockTarget.unit}
+                  onChange={(e) => setRestockUnit(e.target.value)}
+                  className="min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value={restockTarget.unit}>{restockTarget.unit}</option>
+                  {restockTarget.secondaryUnit && <option value={restockTarget.secondaryUnit}>{restockTarget.secondaryUnit}</option>}
+                </select>
+              </div>
+              <p className="mt-1 text-[10px] text-slate-500">Use a negative quantity to deduct stock. Decimal quantities are allowed.</p>
+              {restockTarget.secondaryUnit && <p className="text-[10px] text-emerald-700">{restockTarget.unitQuantity || 1} {restockTarget.unit} = {restockTarget.secondaryUnitQuantity || 0} {restockTarget.secondaryUnit}</p>}
             </div>
             <div className="flex justify-end gap-2">
               <button
