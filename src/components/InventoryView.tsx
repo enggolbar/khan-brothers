@@ -52,7 +52,7 @@ const EMPTY_FORM: ProductInput = {
   imageDataUrl: '',
   barcode: '',
   sku: '',
-  category: 'Groceries',
+  category: '',
   unit: 'pcs',
   unitQuantity: 1,
   secondaryUnit: '',
@@ -183,6 +183,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
     setCustomCategory(false);
     setForm({
       ...EMPTY_FORM,
+      category: categories[0] || '',
       barcode: generateBdBarcode(),
       sku: `SKU-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     });
@@ -831,6 +832,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ shop, products }) 
                     )}
                   </div>
                   <select
+                    required
                     value={customCategory ? CUSTOM_CATEGORY_OPTION : form.category}
                     onChange={(e) => {
                       const isCustom = e.target.value === CUSTOM_CATEGORY_OPTION;

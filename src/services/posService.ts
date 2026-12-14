@@ -154,6 +154,8 @@ export async function upsertProduct(
   input: ProductInput,
   existingProductId?: string
 ): Promise<string> {
+  const category = sanitizeStr(input.category || '', 50);
+  if (!category) throw new Error('Select a product category before saving.');
   const productId = existingProductId || createSafeId('prd');
   const ref = doc(db, 'shops', shopId, 'products', productId);
   const path = `shops/${shopId}/products/${productId}`;
@@ -167,7 +169,7 @@ export async function upsertProduct(
     imageDataUrl: typeof input.imageDataUrl === 'string' && input.imageDataUrl.startsWith('data:image/') && input.imageDataUrl.length <= 450_000 ? input.imageDataUrl : '',
     barcode: sanitizeStr(input.barcode, 48) || `894${Date.now().toString().slice(-10)}`,
     sku: sanitizeStr(input.sku, 40) || `SKU-${Date.now().toString(36).toUpperCase()}`,
-    category: sanitizeStr(input.category, 50) || 'Groceries',
+    category,
     unit: sanitizeStr(input.unit, 20) || 'pcs',
     unitQuantity: Math.min(1000000, Math.max(0.0001, Number(input.unitQuantity) || 1)),
     secondaryUnit: sanitizeStr(input.secondaryUnit || '', 20),
