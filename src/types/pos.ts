@@ -274,6 +274,7 @@ export interface StaffMember {
   routeArea?: string;
   monthlySalary: number;
   pinCode?: string;
+  hasPin?: boolean;
   isActive: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;

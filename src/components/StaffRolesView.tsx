@@ -220,6 +220,7 @@ export const StaffRolesView: React.FC<StaffRolesViewProps> = ({
                     <td className="py-3 px-4">
                       <p className="font-medium text-slate-900">{m.name}</p>
                       <p className="text-xs font-mono text-slate-500">{m.phone}</p>
+                      {m.role === 'sr' && <p className={`text-[10px] font-medium ${m.hasPin ? 'text-emerald-700' : 'text-amber-700'}`}>{m.hasPin ? 'Login PIN saved' : 'Login PIN not set'}</p>}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-700">
                       <p className="font-semibold text-slate-900">{roleLabel(m.role)}</p>

@@ -217,7 +217,21 @@ app.post('/api/auth/sr-phone', limitAuthAttempts, async (req,res) => {
     // across all shops instead of selecting an arbitrary tenant on collisions.
     if(matches.length!==1) return res.status(401).json({error:'এই মোবাইল নম্বরে একটিমাত্র সক্রিয় SR অ্যাকাউন্ট পাওয়া যায়নি। মালিকের সাথে যোগাযোগ করুন।'});
     const member=matches[0];
-    if(!member.pinHash || !await bcrypt.compare(pin, member.pinHash)) return res.status(401).json({error:'মোবাইল নম্বর বা PIN সঠিক নয়।'});
+    let pinMatches=Boolean(member.pinHash && await bcrypt.compare(pin, member.pinHash));
+    // Migrate PINs saved by older clients as plain pinCode values on first login.
+    if(!pinMatches && !member.pinHash && typeof member.pinCode==='string' && member.pinCode===pin) {
+      member.pinHash=await bcrypt.hash(pin,12);
+      member.pinUpdatedAt=new Date().toISOString();
+      delete member.pinCode;
+      const persistedMember={...member};
+      delete persistedMember.id;
+      delete persistedMember.shopName;
+      await pool.execute('UPDATE kb_documents SET data_json=? WHERE shop_id=? AND collection_path=? AND doc_id=?',[
+        JSON.stringify(persistedMember),member.shopId,`shops/${member.shopId}/staff`,member.id,
+      ]);
+      pinMatches=true;
+    }
+    if(!pinMatches) return res.status(401).json({error:'মোবাইল নম্বর বা PIN সঠিক নয়।'});
     writeSession(req,res,{id:member.ownerId,sessionRole:'sr',shopId:member.shopId,staffId:member.id,phoneVersion:member.phone||'',pinVersion:member.pinUpdatedAt||member.pinHash});
     res.json({user:{uid:member.ownerId,email:'',displayName:member.name,role:'sr',businessName:member.shopName,shopId:member.shopId,staffId:member.id,staffPhone:member.phone,routeArea:member.routeArea||'',branchName:member.branchName||''}});
   } catch { res.status(500).json({error:'SR মোবাইল নম্বর দিয়ে সাইন ইন করা যায়নি।'}); }
@@ -624,7 +638,7 @@ app.get('/api/docs', async (req, res) => {
     const where = JSON.parse(req.query.where || '[]');
     let docs=rows.map(shape).filter((doc) => where.every(([key, op, value]) => op === '==' && doc[key] === value));
     if(req.user.role==='sr') {
-      if(parts[2]==='staff') docs=docs.filter((doc)=>doc.id===req.user.staffId).map(({pinCode,pinHash,...doc})=>doc);
+      if(parts[2]==='staff') docs=docs.filter((doc)=>doc.id===req.user.staffId);
       if(parts[2]==='branches') docs=docs.filter((doc)=>doc.name===req.user.branchName);
       if(parts[2]==='srOrders') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
       if(parts[2]==='customers') {
@@ -640,7 +654,7 @@ app.get('/api/docs', async (req, res) => {
       if(parts[2]==='srCollectionRequests') docs=docs.filter((doc)=>doc.srId===req.user.staffId);
       if(parts[2]==='products') docs=docs.map(({costPrice,...doc})=>doc);
     }
-    if(parts[2]==='staff') docs=docs.map(({pinCode,pinHash,...doc})=>doc);
+    if(parts[2]==='staff') docs=docs.map(({pinCode,pinHash,...doc})=>({...doc,hasPin:Boolean(pinHash||pinCode)}));
     return res.json(docs);
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
