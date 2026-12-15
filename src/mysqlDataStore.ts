@@ -6,6 +6,16 @@ export class DbTimestamp {
   toDate(): Date { return new Date(this.value); }
   toMillis(): number { return this.toDate().getTime(); }
 }
+function hydrateTimestamp(value: any): DbTimestamp | null {
+  if (value instanceof DbTimestamp) return value;
+  if (value instanceof Date || typeof value === 'string' || typeof value === 'number') return new DbTimestamp(value);
+  if (value && typeof value === 'object') {
+    if (typeof value.__timestamp === 'string' || typeof value.__timestamp === 'number') return new DbTimestamp(value.__timestamp);
+    if (typeof value.seconds === 'number') return new DbTimestamp(value.seconds * 1000 + (value.nanoseconds || 0) / 1e6);
+    if (typeof value._seconds === 'number') return new DbTimestamp(value._seconds * 1000 + (value._nanoseconds || 0) / 1e6);
+  }
+  return null;
+}
 const stampMarker = '__mysqlServerTimestamp';
 export const serverTimestamp = () => ({ [stampMarker]: true });
 export type Ref = { path: string; id: string };
@@ -33,9 +43,7 @@ function hydrate(value:any):any {
     if(keys.length===1 && keys[0]==='__timestamp') return new DbTimestamp(value.__timestamp);
     return Object.fromEntries(Object.entries(value).map(([k,v])=>[
       k,
-      (k === 'createdAt' || k === 'updatedAt') && typeof v === 'string'
-        ? new DbTimestamp(v)
-        : hydrate(v),
+      k === 'createdAt' || k === 'updatedAt' ? (hydrateTimestamp(v) || hydrate(v)) : hydrate(v),
     ]));
   }
   return value;
