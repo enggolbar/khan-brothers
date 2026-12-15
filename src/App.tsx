@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, onSnapshot, query, where } from './mysqlDataStore';
+import { collection, onSnapshot, query, timestampMillis, where } from './mysqlDataStore';
 import { getCurrentUser, requestSignup, signIn, signInAsAdmin, signInWithSrPhone, signOut, type AppUser, type SignupFormData } from './authClient';
 import {
   BarChart3,
@@ -368,8 +368,8 @@ export default function App() {
         const list: Shop[] = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<Shop, 'id'>) }))
           .sort((a, b) => {
-            const ta = a.createdAt ? a.createdAt.toMillis() : 0;
-            const tb = b.createdAt ? b.createdAt.toMillis() : 0;
+            const ta = timestampMillis(a.createdAt);
+            const tb = timestampMillis(b.createdAt);
             return ta - tb;
           });
 
@@ -447,8 +447,8 @@ export default function App() {
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<Sale, 'id'>) }))
               .sort((a, b) => {
-                const ta = a.createdAt ? a.createdAt.toMillis() : Date.now();
-                const tb = b.createdAt ? b.createdAt.toMillis() : Date.now();
+                const ta = timestampMillis(a.createdAt, Date.now());
+                const tb = timestampMillis(b.createdAt, Date.now());
                 return tb - ta;
               })
           );
@@ -497,8 +497,8 @@ export default function App() {
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<PurchaseOrder, 'id'>) }))
               .sort((a, b) => {
-                const ta = a.createdAt ? a.createdAt.toMillis() : Date.now();
-                const tb = b.createdAt ? b.createdAt.toMillis() : Date.now();
+                const ta = timestampMillis(a.createdAt, Date.now());
+                const tb = timestampMillis(b.createdAt, Date.now());
                 return tb - ta;
               })
           );
@@ -523,8 +523,8 @@ export default function App() {
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<Shift, 'id'>) }))
               .sort((a, b) => {
-                const ta = a.createdAt ? a.createdAt.toMillis() : Date.now();
-                const tb = b.createdAt ? b.createdAt.toMillis() : Date.now();
+                const ta = timestampMillis(a.createdAt, Date.now());
+                const tb = timestampMillis(b.createdAt, Date.now());
                 return tb - ta;
               })
           );
@@ -549,8 +549,8 @@ export default function App() {
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<SrOrder, 'id'>) }))
               .sort((a, b) => {
-                const ta = a.createdAt ? a.createdAt.toMillis() : Date.now();
-                const tb = b.createdAt ? b.createdAt.toMillis() : Date.now();
+                const ta = timestampMillis(a.createdAt, Date.now());
+                const tb = timestampMillis(b.createdAt, Date.now());
                 return tb - ta;
               })
           );
@@ -564,8 +564,8 @@ export default function App() {
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<LedgerEntry, 'id'>) }))
               .sort((a, b) => {
-                const ta = a.createdAt ? a.createdAt.toMillis() : Date.now();
-                const tb = b.createdAt ? b.createdAt.toMillis() : Date.now();
+                const ta = timestampMillis(a.createdAt, Date.now());
+                const tb = timestampMillis(b.createdAt, Date.now());
                 return tb - ta;
               })
           );
@@ -578,7 +578,7 @@ export default function App() {
           setSrCollectionRequests(
             snap.docs
               .map((d) => ({ id: d.id, ...(d.data() as Omit<SrCollectionRequest, 'id'>) }))
-              .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))
+              .sort((a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt))
           );
         },
         (e) => reportErr(e, srCollectionRequestsPath)

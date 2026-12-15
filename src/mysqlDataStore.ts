@@ -6,6 +6,24 @@ export class DbTimestamp {
   toDate(): Date { return new Date(this.value); }
   toMillis(): number { return this.toDate().getTime(); }
 }
+export function timestampMillis(value: unknown, fallback = 0): number {
+  if (value instanceof DbTimestamp) return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'string' || typeof value === 'number') {
+    const millis = new Date(value).getTime();
+    return Number.isFinite(millis) ? millis : fallback;
+  }
+  if (value && typeof value === 'object') {
+    const stamp = value as { toMillis?: () => number; toDate?: () => Date; seconds?: number; _seconds?: number };
+    try {
+      if (typeof stamp.toMillis === 'function') return stamp.toMillis();
+      if (typeof stamp.toDate === 'function') return stamp.toDate().getTime();
+    } catch { return fallback; }
+    if (typeof stamp.seconds === 'number') return stamp.seconds * 1000;
+    if (typeof stamp._seconds === 'number') return stamp._seconds * 1000;
+  }
+  return fallback;
+}
 function hydrateTimestamp(value: any): DbTimestamp | null {
   if (value instanceof DbTimestamp) return value;
   if (value instanceof Date || typeof value === 'string' || typeof value === 'number') return new DbTimestamp(value);

@@ -9,6 +9,7 @@ import {
   formatDateTimeBD,
 } from '../types/pos';
 import { closeCashShift, openCashShift } from '../services/operationsService';
+import { timestampMillis } from '../mysqlDataStore';
 
 interface ShiftsViewProps {
   shop: Shop;
@@ -41,7 +42,7 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
   // Live X-Report calculations for currently open shift
   const liveMetrics = useMemo(() => {
     if (!openShift) return null;
-    const openedMs = openShift.createdAt ? openShift.createdAt.toMillis() : 0;
+    const openedMs = timestampMillis(openShift.createdAt);
     const openedDateIso = (openShift.createdAt ? openShift.createdAt.toDate() : new Date())
       .toISOString()
       .slice(0, 10);
@@ -52,7 +53,7 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
 
     for (const sale of sales) {
       if (sale.status !== 'completed') continue;
-      const saleMs = sale.createdAt ? sale.createdAt.toMillis() : Date.now();
+      const saleMs = timestampMillis(sale.createdAt, Date.now());
       if (saleMs >= openedMs) {
         invoiceCount++;
         if (sale.paymentMethod === 'cash') cashSales += sale.totalAmount;
