@@ -82,7 +82,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
   const handlePrintInvoice = () => {
     const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
     const money = (value: number) => formatBDT(value).replace(/^৳\s*/, '৳ ');
-    const rows = sale.items.map((item, index) => `<tr><td>${index + 1}</td><td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.barcode)}$</small></td><td class="center">${escapeHtml(item.unit)}</td><td class="num">${item.qty}</td><td class="num">${money(item.unitPrice)}</td><td class="num">${money(item.lineTotal)}</td></tr>`).join('');
+    const rows = sale.items.map((item, index) => `<tr><td>${index + 1}</td><td><strong>${escapeHtml(item.name)}</strong>${item.barcode ? `<small>${escapeHtml(item.barcode)}</small>` : ''}</td><td class="center">${escapeHtml(item.unit)}</td><td class="num">${item.qty}</td><td class="num">${money(item.unitPrice)}</td><td class="num">${money(item.lineTotal)}</td></tr>`).join('');
     const dueAmount = Number(sale.dueAmount || 0);
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${escapeHtml(sale.invoiceNumber)}</title><style>
       @page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;color:#172033;font:12px Arial,sans-serif}.sheet{min-height:269mm;position:relative;padding:5mm 7mm 8mm}.rule{height:5px;background:#1457e8;margin:-5mm -7mm 18px}.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid #dbe3ef;padding-bottom:16px}.brand{display:flex;align-items:center;gap:12px}.brand img{width:58px;height:58px;object-fit:contain}.brand h1{font-size:21px;margin:0 0 5px;color:#143c8c}.muted{color:#64748b;line-height:1.55}.title{text-align:right}.title h2{font-size:26px;color:#1457e8;margin:0 0 8px;text-transform:uppercase}.title b{font-family:monospace}.meta{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}.box{border:1px solid #dbe3ef;border-top:3px solid #2563eb;border-radius:7px;background:#f8fafc;padding:12px;line-height:1.7}.box h3{font-size:10px;letter-spacing:.08em;color:#2563eb;margin:0 0 6px}.box .row{display:flex;justify-content:space-between;gap:12px}.box .row span:last-child{text-align:right}table{width:100%;border-collapse:collapse;margin-top:16px}th{background:#111a30;color:white;font-size:10px;text-transform:uppercase;padding:10px 8px;text-align:left}td{padding:10px 8px;border-bottom:1px solid #dbe3ef}td small{display:block;color:#64748b;margin-top:4px}.center{text-align:center}.num{text-align:right;font-variant-numeric:tabular-nums}.totals{width:300px;margin:18px 0 0 auto;border:1px solid #dbe3ef;border-radius:7px;overflow:hidden}.totals div{display:flex;justify-content:space-between;padding:9px 12px;border-bottom:1px solid #e2e8f0}.totals .grand{background:#111a30;color:white;font-weight:bold;font-size:15px;border:0}.notes{margin-top:18px;padding:12px;border:1px solid #dbe3ef;border-radius:7px;background:#f8fafc}.sign{display:flex;justify-content:space-between;align-items:end;margin:58px 24px 0}.sign div{width:190px;text-align:center;border-top:1px solid #94a3b8;padding-top:8px;color:#475569}.foot{position:absolute;bottom:0;left:7mm;right:7mm;border-top:1px solid #dbe3ef;padding-top:8px;text-align:center;color:#64748b;font-size:10px}@media print{.sheet{break-inside:avoid}}
@@ -98,12 +98,29 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
     const money = (value: number) => formatBDT(value);
     const rows = sale.items.map((item) => `<div class="item"><div class="name">${escapeHtml(item.name)}</div><div class="detail"><span>${item.qty} × ${money(item.unitPrice)}</span><span>${money(item.lineTotal)}</span></div>${item.barcode ? `<div class="muted">${escapeHtml(item.barcode)}</div>` : ''}</div>`).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${escapeHtml(sale.invoiceNumber)}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
-      @page{size:80mm auto;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{width:72mm;margin:0 auto;padding:2mm 0 0;color:#000;font:10pt/1.35 "Noto Sans Bengali",Arial,sans-serif}.center{text-align:center}.logo{width:38px;height:38px;object-fit:contain;margin:0 auto 1mm}.shop{font-size:12pt;font-weight:700;text-transform:uppercase}.muted{color:#111;font-size:9pt;margin-top:1mm}.rule{border:0;border-top:0.25mm solid #000;margin:2mm 0}.row,.detail{display:flex;justify-content:space-between;gap:2mm;margin:1.2mm 0}.item{padding:1.5mm 0;border-bottom:0.2mm solid #333}.name{font-weight:700}.detail{font-size:9.5pt}.total{font-weight:700;font-size:12pt}.barcode{font-family:Arial,sans-serif;letter-spacing:1px;font-size:9pt;margin-top:1.5mm;word-break:break-all}@media print{body{width:72mm;margin:0 auto;padding-bottom:0}}
+      @page{size:80mm 200mm;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{width:80mm;min-width:80mm;margin:0;padding:0;background:#fff}body{width:72mm;min-width:72mm;margin:0 auto;padding:2mm 0 3mm;color:#000;font:10pt/1.35 "Noto Sans Bengali",Arial,sans-serif}.center{text-align:center}.logo{width:38px;height:38px;object-fit:contain;margin:0 auto 1mm}.shop{font-size:12pt;font-weight:700;text-transform:uppercase}.muted{color:#111;font-size:9pt;margin-top:1mm}.rule{border:0;border-top:0.25mm solid #000;margin:2mm 0}.row,.detail{display:flex;justify-content:space-between;gap:2mm;margin:1.2mm 0}.row>*:last-child,.detail>*:last-child{text-align:right}.item{padding:1.5mm 0;border-bottom:0.2mm solid #333}.name{font-weight:700;overflow-wrap:anywhere}.detail{font-size:9.5pt}.total{font-weight:700;font-size:12pt}.barcode{font-family:Arial,sans-serif;letter-spacing:1px;font-size:9pt;margin-top:1.5mm;word-break:break-all}@media print{html,body{width:80mm;min-width:80mm;margin:0;padding:0}body{width:72mm;min-width:72mm;padding-bottom:3mm}}
       </style></head><body><header class="center"><img class="logo" src="${window.location.origin}/assets/aistudio/M_S_Khan_Brothers_Gold-Blue_Badge_cceec1db.png"><div class="shop">${escapeHtml(shop.name)}</div><div class="muted">${escapeHtml(sale.branchName || shop.branchName)}</div>${shop.address ? `<div class="muted">${escapeHtml(shop.address)}</div>` : ''}${shop.phone ? `<div class="muted">Tel: ${escapeHtml(shop.phone)}</div>` : ''}</header><hr class="rule"><div class="row"><b>Invoice</b><b>${escapeHtml(sale.invoiceNumber)}</b></div><div class="row"><span>Date &amp; time</span><span>${escapeHtml(formatDateTimeBD(sale.createdAt || new Date()))}</span></div><div class="row"><span>Cashier</span><span>${escapeHtml(sale.cashierName)}</span></div><div class="row"><span>Customer</span><span>${escapeHtml(sale.customerName || 'Walk-in Customer')}</span></div>${sale.customerPhone ? `<div class="row"><span>Phone</span><span>${escapeHtml(sale.customerPhone)}</span></div>` : ''}<hr class="rule">${rows}<hr class="rule"><div class="row"><span>Subtotal</span><span>${money(sale.subtotal)}</span></div>${sale.discountAmount > 0 ? `<div class="row"><span>Discount</span><span>− ${money(sale.discountAmount)}</span></div>` : ''}<div class="row total"><span>NET PAYABLE</span><span>${money(sale.totalAmount)}</span></div><div class="row"><span>Payment</span><span>${escapeHtml(paymentLabel)}</span></div><div class="row"><span>Amount paid</span><span>${money(sale.paidAmount)}</span></div>${Number(sale.dueAmount || 0) > 0 ? `<div class="row"><span>Balance due</span><span>${money(Number(sale.dueAmount))}</span></div>` : ''}${sale.changeAmount > 0 ? `<div class="row"><span>Change</span><span>${money(sale.changeAmount)}</span></div>` : ''}${sale.paymentRef ? `<div class="row"><span>Reference</span><span>${escapeHtml(sale.paymentRef)}</span></div>` : ''}${shop.receiptFooter ? `<hr class="rule"><div class="center">${escapeHtml(shop.receiptFooter)}</div>` : ''}<hr class="rule"><footer class="center muted">Thank you for shopping with us<div class="barcode">${escapeHtml(sale.invoiceNumber)}</div></footer><script>window.onload=async()=>{await document.fonts.ready;window.focus();window.print()}</script></body></html>`;
     const win = window.open('', '_blank');
     if (!win) { window.alert('Allow pop-ups to print the thermal receipt.'); return; }
     win.document.write(html);
     win.document.close();
+    let printed = false;
+    const printWhenReady = async () => {
+      if (printed || win.closed) return;
+      printed = true;
+      await win.document.fonts?.ready;
+      await Promise.all(Array.from(win.document.images).map((image) => image.decode().catch(() => undefined)));
+      const pageHeightMm = Math.max(70, Math.ceil((win.document.body.scrollHeight + 12) * 25.4 / 96));
+      const pageRule = win.document.createElement('style');
+      pageRule.media = 'print';
+      pageRule.textContent = `@page{size:80mm ${pageHeightMm}mm;margin:0}`;
+      win.document.head.appendChild(pageRule);
+      win.focus();
+      win.onafterprint = () => win.close();
+      win.print();
+    };
+    win.onload = () => { void printWhenReady(); };
+    window.setTimeout(() => { if (!win.closed) void printWhenReady(); }, 800);
   };
 
   const handleCopySummary = async () => {
@@ -167,7 +184,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
         <div className="flex-1 overflow-y-auto p-5 bg-slate-50">
           <div
             id="thermal-receipt-sheet"
-            className="mx-auto w-full max-w-[190mm] min-h-[260mm] bg-white border border-slate-200 rounded-lg p-8 font-mono text-xs text-slate-900 space-y-3"
+            className="mx-auto w-full max-w-[80mm] min-h-0 bg-white border border-slate-200 rounded-lg p-[5mm] font-mono text-xs text-slate-900 space-y-3 shadow-sm"
           >
             <div className="text-center space-y-1 border-b border-dashed border-slate-300 pb-3">
               <img
@@ -175,7 +192,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, shop, onClose 
                 alt="M/S Khan Brothers Logo"
                 className="w-12 h-12 rounded-full mx-auto object-contain mb-1"
               />
-              <p className="text-sm font-bold tracking-tight uppercase">{shop.name}</p>
+              <p className="text-[13px] font-bold tracking-tight uppercase">{shop.name}</p>
+              <p className="text-[11px] font-bold tracking-widest">SALES INVOICE</p>
               <p className="text-[11px] text-slate-700">{sale.branchName}</p>
               {shop.address && <p className="text-[11px] text-slate-600">{shop.address}</p>}
               {shop.phone && <p className="text-[11px] text-slate-600">Tel: {shop.phone}</p>}
