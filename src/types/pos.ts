@@ -145,6 +145,8 @@ export interface Sale {
   paymentMethod: PaymentMethod;
   paymentRef: string;
   status: SaleStatus;
+  originType?: 'sr';
+  sourceOrderId?: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -314,6 +316,7 @@ export interface SrOrder {
   paymentMethod: SrOrderPaymentMethod;
   status: SrOrderStatus;
   notes: string;
+  deliveredAt?: Timestamp | null;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

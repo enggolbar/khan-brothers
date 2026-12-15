@@ -107,6 +107,21 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [delivering, setDelivering] = useState(false);
 
   const [challanOrder, setChallanOrder] = useState<SrOrder | null>(null);
+  const printChallan = (format: '80mm' | 'a4') => {
+    const sheet = document.getElementById('sr-challan-print-sheet');
+    if (!sheet) return;
+    sheet.dataset.printFormat = format;
+    let pageStyle = document.getElementById('sr-challan-page-style');
+    if (!pageStyle) {
+      pageStyle = document.createElement('style');
+      pageStyle.id = 'sr-challan-page-style';
+      document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = format === '80mm'
+      ? '@page { size: 80mm auto; margin: 0; }'
+      : '@page { size: A4; margin: 12mm; }';
+    window.print();
+  };
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -1461,6 +1476,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
             <div className="flex-1 overflow-y-auto p-5 bg-slate-50">
               <div
                 id="sr-challan-print-sheet"
+                data-print-format="a4"
                 className="bg-white border border-slate-200 rounded-lg p-6 space-y-5 text-slate-900"
               >
                 <div className="flex items-start justify-between gap-4 border-b border-slate-300 pb-4">
@@ -1576,11 +1592,19 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+                onClick={() => printChallan('80mm')}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-700 hover:bg-slate-800 rounded-lg cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Challan</span>
+                <span>Print 80mm POS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => printChallan('a4')}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print A4 / PDF</span>
               </button>
             </div>
           </div>

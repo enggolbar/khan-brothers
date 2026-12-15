@@ -635,6 +635,54 @@ export default function App() {
     [branches, activeBranchId]
   );
 
+  // Include delivered field orders in reporting immediately, including records
+  // created before SR deliveries began writing to the shared sales collection.
+  const ledgerSales = useMemo<Sale[]>(() => {
+    const representedOrderIds = new Set(sales.map((sale) => sale.sourceOrderId).filter(Boolean));
+    const legacySrSales: Sale[] = srOrders
+      .filter((order) => order.status === 'delivered' && !representedOrderIds.has(order.id))
+      .map((order) => ({
+        id: `sr_${order.id}`,
+        shopId: order.shopId,
+        ownerId: order.ownerId,
+        invoiceNumber: order.orderNumber,
+        cashierName: order.srName,
+        branchName: order.routeArea,
+        customerId: order.customerId,
+        customerName: order.retailerShopName || order.customerName,
+        customerPhone: order.customerPhone,
+        items: order.items.map((item) => ({
+          productId: item.productId,
+          name: item.name,
+          barcode: '',
+          unit: item.unit,
+          primaryUnitsPerUnit: item.primaryUnitsPerUnit,
+          qty: item.qty,
+          unitPrice: item.unitPrice,
+          costPrice: item.costPrice,
+          vatRate: 0,
+          lineTotal: item.lineTotal,
+        })),
+        itemCount: order.itemCount,
+        subtotal: order.subtotal,
+        discountAmount: order.discountAmount,
+        vatAmount: 0,
+        vatEnabled: false,
+        totalAmount: order.totalAmount,
+        paidAmount: order.paidAmount,
+        changeAmount: 0,
+        dueAmount: order.dueAmount,
+        paymentMethod: order.paymentMethod,
+        paymentRef: '',
+        status: 'completed',
+        originType: 'sr',
+        sourceOrderId: order.id,
+        createdAt: order.deliveredAt || order.updatedAt || order.createdAt,
+        updatedAt: order.updatedAt,
+      }));
+    return [...sales, ...legacySrSales];
+  }, [sales, srOrders]);
+
   const heldSales = useMemo(
     () => sales.filter((s) => s.status === 'held'),
     [sales]
@@ -1114,7 +1162,7 @@ export default function App() {
           {activeTab === 'sales' && (
             <SalesHistoryView
               shop={activeShop}
-              sales={sales}
+              sales={ledgerSales}
               products={products}
               onViewReceipt={(sale) => setReceiptSale(sale)}
             />
@@ -1178,7 +1226,7 @@ export default function App() {
           )}
 
           {activeTab === 'analytics' && (
-            <AnalyticsView sales={sales} products={products} expenses={expenses} />
+            <AnalyticsView sales={ledgerSales} products={products} expenses={expenses} />
           )}
 
           {activeTab === 'settings' && (

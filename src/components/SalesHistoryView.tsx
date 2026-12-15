@@ -179,7 +179,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
             Sales Ledger &amp; Receipts
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Reprint 80mm Mushak-6.3 receipts, settle held bills, or process stock-restoring refunds.
+            POS bills and delivered SR orders with sales totals in one ledger.
           </p>
         </div>
 
@@ -292,7 +292,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
           <p className="text-sm font-semibold text-slate-800">No invoices found</p>
           <p className="text-xs text-slate-500">
-            Completed and held transactions from your POS terminal will appear here in real time.
+            Completed SR deliveries and POS transactions will appear here in real time.
           </p>
         </div>
       ) : (
@@ -319,6 +319,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                         <p className="font-mono text-xs font-semibold text-slate-900">
                           {sale.invoiceNumber}
                         </p>
+                        {sale.originType === 'sr' && <p className="text-[10px] font-semibold text-blue-700">SR Delivery</p>}
                         <p className="text-xs text-slate-500">
                           {formatDateTimeBD(sale.createdAt)} · {sale.branchName}
                         </p>
@@ -348,14 +349,14 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
+                          {sale.originType !== 'sr' && <button
                             type="button"
                             onClick={() => onViewReceipt(sale)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>Receipt</span>
-                          </button>
+                          </button>}
 
                           {sale.status === 'held' && (
                             <>
@@ -382,7 +383,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                             </>
                           )}
 
-                          {sale.status === 'completed' && (
+                          {sale.status === 'completed' && sale.originType !== 'sr' && (
                             <button
                               type="button"
                               onClick={() => setRefundTarget(sale)}
@@ -392,9 +393,9 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                               <span>Refund</span>
                             </button>
                           )}
-                          <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} title="Delete invoice from database" aria-label={`Delete ${sale.invoiceNumber}`} className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md disabled:opacity-50">
+                          {sale.originType !== 'sr' && <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} title="Delete invoice from database" aria-label={`Delete ${sale.invoiceNumber}`} className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-md disabled:opacity-50">
                             <Trash2 className="w-4 h-4" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -416,6 +417,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                     <p className="font-mono text-xs font-bold text-slate-900">
                       {sale.invoiceNumber}
                     </p>
+                    {sale.originType === 'sr' && <p className="text-[10px] font-semibold text-blue-700">SR Delivery</p>}
                     <p className="text-xs text-slate-500">
                       {formatDateTimeBD(sale.createdAt)} · {sale.customerName}
                     </p>
@@ -433,13 +435,13 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                     </span>
                   </span>
                   <div className="flex items-center gap-2">
-                    <button
+                    {sale.originType !== 'sr' && <button
                       type="button"
                       onClick={() => onViewReceipt(sale)}
                       className="min-h-[36px] px-3 py-1 font-medium text-slate-700 border border-slate-200 rounded-lg"
                     >
                       Receipt
-                    </button>
+                    </button>}
                     {sale.status === 'held' && (
                       <button
                         type="button"
@@ -452,7 +454,7 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                         Settle
                       </button>
                     )}
-                    {sale.status === 'completed' && (
+                    {sale.status === 'completed' && sale.originType !== 'sr' && (
                       <button
                         type="button"
                         onClick={() => setRefundTarget(sale)}
@@ -461,9 +463,9 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                         Refund
                       </button>
                     )}
-                    <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} aria-label={`Delete ${sale.invoiceNumber}`} className="min-h-[36px] px-2.5 py-1 font-medium text-red-700 border border-red-100 rounded-lg disabled:opacity-50">
+                    {sale.originType !== 'sr' && <button type="button" disabled={busy} onClick={() => void handleDeleteSale(sale)} aria-label={`Delete ${sale.invoiceNumber}`} className="min-h-[36px] px-2.5 py-1 font-medium text-red-700 border border-red-100 rounded-lg disabled:opacity-50">
                       <Trash2 className="w-4 h-4" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </div>

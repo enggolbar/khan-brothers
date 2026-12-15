@@ -49,7 +49,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
 
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-    const grossProfit = Math.max(0, revenue - cogs);
+    const grossProfit = revenue - cogs;
+    const grossMarginPct = revenue > 0 ? (grossProfit / revenue) * 100 : 0;
     const netProfit = grossProfit - totalExpenses;
     const avgBasket = completedSales.length > 0 ? revenue / completedSales.length : 0;
 
@@ -57,6 +58,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       revenue,
       cogs,
       grossProfit,
+      grossMarginPct,
       totalExpenses,
       netProfit,
       discountTotal,
@@ -195,7 +197,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             {formatBDT(kpis.grossProfit, false)}
           </p>
           <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            COGS: {formatBDT(kpis.cogs, false)}
+            COGS: {formatBDT(kpis.cogs, false)} · Margin: {kpis.grossMarginPct.toFixed(1)}%
           </p>
         </div>
         <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
@@ -275,7 +277,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               Daily Revenue (BDT)
             </h2>
             <p className="text-xs text-slate-500">
-              Completed counter sales over the last {rangeDays} days
+              Completed POS and SR sales over the last {rangeDays} days
             </p>
           </div>
 
