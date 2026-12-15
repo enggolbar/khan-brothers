@@ -12,6 +12,7 @@ import {
   type ExpensePaymentMethod,
   type LedgerPaymentMethod,
   type LedgerEntry,
+  type LoanActivity,
   type Product,
   type PurchaseItem,
   type PurchaseOrder,
@@ -1208,6 +1209,65 @@ export async function deleteExpense(shopId: string, expenseId: string): Promise<
     await deleteDoc(doc(db, 'shops', shopId, 'expenses', expenseId));
   } catch (error) {
     handleDataError(error, OperationType.DELETE, path);
+  }
+}
+
+// Loans and their repayment activity
+export interface LoanInput {
+  partyName: string;
+  direction: 'given' | 'taken';
+  principal: number;
+  loanDate: string;
+  dueDate: string;
+  paymentMethod: ExpensePaymentMethod;
+  branchName: string;
+  reference: string;
+  notes: string;
+}
+
+export async function createLoan(shopId: string, ownerId: string, input: LoanInput): Promise<string> {
+  const id = createSafeId('loan');
+  const path = `shops/${shopId}/loans/${id}`;
+  const principal = Number(Math.min(100000000, Math.max(0.01, Number(input.principal) || 0)).toFixed(2));
+  try {
+    await setDoc(doc(db, 'shops', shopId, 'loans', id), {
+      shopId, ownerId,
+      partyName: sanitizeStr(input.partyName, 120),
+      direction: input.direction,
+      principal,
+      outstanding: principal,
+      loanDate: sanitizeStr(input.loanDate, 20) || new Date().toISOString().slice(0, 10),
+      dueDate: sanitizeStr(input.dueDate, 20),
+      paymentMethod: input.paymentMethod,
+      branchName: sanitizeStr(input.branchName, 80) || 'Main Branch',
+      reference: sanitizeStr(input.reference, 60),
+      notes: sanitizeStr(input.notes, 200),
+      activities: [],
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleDataError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function recordLoanRepayment(shopId: string, loan: Loan, amount: number, date: string, note: string): Promise<void> {
+  const path = `shops/${shopId}/loans/${loan.id}`;
+  const payment = Number(Number(amount).toFixed(2));
+  if (!Number.isFinite(payment) || payment <= 0 || payment > loan.outstanding) throw new Error('পরিশোধের অঙ্ক বাকি টাকার চেয়ে বেশি হতে পারবে না।');
+  const activity: LoanActivity = {
+    amount: payment,
+    date: sanitizeStr(date, 20) || new Date().toISOString().slice(0, 10),
+    note: sanitizeStr(note, 200),
+  };
+  try {
+    await updateDoc(doc(db, 'shops', shopId, 'loans', loan.id), {
+      outstanding: Number(Math.max(0, loan.outstanding - payment).toFixed(2)),
+      activities: [...(loan.activities || []), activity],
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleDataError(error, OperationType.UPDATE, path);
   }
 }
 

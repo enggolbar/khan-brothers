@@ -25,6 +25,7 @@ const MENU_OPTIONS: { id: WorkspaceTab; label: string }[] = [
   { id: 'purchases', label: 'Purchase Orders' },
   { id: 'barcodes', label: 'Barcode & Shelf Stickers' },
   { id: 'expenses', label: 'Expenses & Cashbook' },
+  { id: 'loans', label: 'Loans' },
   { id: 'staff', label: 'Staff & Field SRs' },
   { id: 'analytics', label: 'Reports' },
 ];
@@ -35,7 +36,7 @@ const ROLE_DEFAULTS: Record<AccountRole, WorkspaceTab[]> = {
   manager: MENU_OPTIONS.map((option) => option.id),
   cashier: ['dashboard', 'pos', 'sales', 'customers', 'shifts'],
   inventory: ['dashboard', 'inventory', 'barcodes', 'purchases', 'suppliers'],
-  accountant: ['dashboard', 'sales', 'analytics', 'expenses', 'ledger', 'customers', 'shifts'],
+  accountant: ['dashboard', 'sales', 'analytics', 'expenses', 'loans', 'ledger', 'customers', 'shifts'],
 };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {

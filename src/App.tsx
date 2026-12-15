@@ -12,6 +12,7 @@ import {
   Clock,
   LayoutDashboard,
   LayoutGrid,
+  HandCoins,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -32,6 +33,7 @@ import {
   type Customer,
   type Expense,
   type LedgerEntry,
+  type Loan,
   type Product,
   type PurchaseOrder,
   type Sale,
@@ -57,6 +59,7 @@ import { SuppliersView } from './components/SuppliersView';
 import { PurchaseOrdersView } from './components/PurchaseOrdersView';
 import { BarcodeLabelsView } from './components/BarcodeLabelsView';
 import { ExpensesView } from './components/ExpensesView';
+import { LoansView } from './components/LoansView';
 import { StaffRolesView } from './components/StaffRolesView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ShopSettingsView } from './components/ShopSettingsView';
@@ -184,6 +187,13 @@ const NAV_GROUPS: NavGroup[] = [
         icon: Wallet,
       },
       {
+        id: 'loans',
+        label: 'Loans',
+        shortLabel: 'Loans',
+        description: 'Loans given, taken & repayments',
+        icon: HandCoins,
+      },
+      {
         id: 'staff',
         label: 'Staff & Field SRs',
         shortLabel: 'Staff/SR',
@@ -266,6 +276,7 @@ export default function App() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchases, setPurchases] = useState<PurchaseOrder[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loans, setLoans] = useState<Loan[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [srOrders, setSrOrders] = useState<SrOrder[]>([]);
@@ -333,6 +344,7 @@ export default function App() {
         setSuppliers([]);
         setPurchases([]);
         setExpenses([]);
+        setLoans([]);
         setShifts([]);
         setStaff([]);
         setSrOrders([]);
@@ -422,6 +434,7 @@ export default function App() {
     const suppliersPath = `shops/${activeShopId}/suppliers`;
     const purchasesPath = `shops/${activeShopId}/purchases`;
     const expensesPath = `shops/${activeShopId}/expenses`;
+    const loansPath = `shops/${activeShopId}/loans`;
     const shiftsPath = `shops/${activeShopId}/shifts`;
     const staffPath = `shops/${activeShopId}/staff`;
     const srOrdersPath = `shops/${activeShopId}/srOrders`;
@@ -515,6 +528,12 @@ export default function App() {
           );
         },
         (e) => reportErr(e, expensesPath)
+      ),
+      onSnapshot(
+        query(collection(db, loansPath), where('ownerId', '==', uid)),
+        (snap) => setLoans(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Loan, 'id'>) }))
+          .sort((a, b) => b.loanDate.localeCompare(a.loanDate))),
+        (e) => reportErr(e, loansPath)
       ),
       onSnapshot(
         query(collection(db, shiftsPath), where('ownerId', '==', uid)),
@@ -793,6 +812,7 @@ export default function App() {
     setSuppliers([]);
     setPurchases([]);
     setExpenses([]);
+    setLoans([]);
     setShifts([]);
     setStaff([]);
     setSrOrders([]);
@@ -1247,6 +1267,10 @@ export default function App() {
               activeBranchName={activeBranchName}
               expenses={expenses}
             />
+          )}
+
+          {activeTab === 'loans' && (
+            <LoansView shop={activeShop} activeBranchName={activeBranchName} loans={loans} />
           )}
 
           {activeTab === 'staff' && (

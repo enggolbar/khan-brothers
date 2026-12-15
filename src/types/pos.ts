@@ -34,6 +34,7 @@ export type WorkspaceTab =
   | 'purchases'
   | 'barcodes'
   | 'expenses'
+  | 'loans'
   | 'staff'
   | 'analytics'
   | 'settings';
@@ -243,6 +244,31 @@ export interface Expense {
   reference: string;
   notes: string;
   expenseDate: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface LoanActivity {
+  amount: number;
+  date: string;
+  note: string;
+}
+
+export interface Loan {
+  id: string;
+  shopId: string;
+  ownerId: string;
+  partyName: string;
+  direction: 'given' | 'taken';
+  principal: number;
+  outstanding: number;
+  loanDate: string;
+  dueDate: string;
+  paymentMethod: ExpensePaymentMethod;
+  branchName: string;
+  reference: string;
+  notes: string;
+  activities: LoanActivity[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
