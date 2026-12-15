@@ -17,6 +17,7 @@ import {
   type Shop,
   formatBDT,
   formatDateTimeBD,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 import {
   completeHeldSale,
@@ -67,6 +68,19 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
     for (const p of products) map.set(p.id, p);
     return map;
   }, [products]);
+
+  const getSaleMetrics = (sale: Sale) => {
+    const cost = sale.items.reduce((sum, item) => {
+      const product = productsMap.get(item.productId);
+      const unitCost = product
+        ? product.costPrice / (item.unit === product.secondaryUnit ? secondaryUnitsPerPrimary(product) : 1)
+        : item.costPrice || 0;
+      return sum + unitCost * item.qty;
+    }, 0);
+    const salesValue = sale.totalAmount;
+    const profit = salesValue - cost;
+    return { cost, salesValue, profit, margin: salesValue > 0 ? profit / salesValue * 100 : 0 };
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -307,7 +321,10 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                     <th className="py-3 px-4">Customer</th>
                     <th className="py-3 px-4">Payment</th>
                     <th className="py-3 px-4 text-right">Items</th>
-                    <th className="py-3 px-4 text-right">Total</th>
+                    <th className="py-3 px-4 text-right">Cost</th>
+                    <th className="py-3 px-4 text-right">Sales</th>
+                    <th className="py-3 px-4 text-right">Profit</th>
+                    <th className="py-3 px-4 text-right">Margin</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -341,9 +358,15 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                       <td className="py-3 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">
                         {sale.itemCount}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                        {formatBDT(sale.totalAmount)}
-                      </td>
+                      {(() => {
+                        const metrics = getSaleMetrics(sale);
+                        return <>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">{sale.status === 'completed' ? formatBDT(metrics.cost) : '—'}</td>
+                          <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums">{formatBDT(metrics.salesValue)}</td>
+                          <td className={`py-3 px-4 text-right font-mono font-semibold tabular-nums ${metrics.profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{sale.status === 'completed' ? formatBDT(metrics.profit) : '—'}</td>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">{sale.status === 'completed' ? `${metrics.margin.toFixed(1)}%` : '—'}</td>
+                        </>;
+                      })()}
                       <td className="py-3 px-4 text-xs font-semibold capitalize">
                         <span className={getStatusClass(sale.status)}>{sale.status}</span>
                       </td>
@@ -426,6 +449,16 @@ export const SalesHistoryView: React.FC<SalesHistoryViewProps> = ({
                     {formatBDT(sale.totalAmount, false)}
                   </p>
                 </div>
+
+                {sale.status === 'completed' && (() => {
+                  const metrics = getSaleMetrics(sale);
+                  return <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs tabular-nums">
+                    <span className="text-slate-500">Cost</span><span className="text-right text-slate-700">{formatBDT(metrics.cost, false)}</span>
+                    <span className="text-slate-500">Sales</span><span className="text-right font-semibold text-slate-900">{formatBDT(metrics.salesValue, false)}</span>
+                    <span className="text-slate-500">Profit</span><span className={`text-right font-semibold ${metrics.profit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatBDT(metrics.profit, false)}</span>
+                    <span className="text-slate-500">Margin</span><span className="text-right text-slate-700">{metrics.margin.toFixed(1)}%</span>
+                  </div>;
+                })()}
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                   <span className="text-slate-600">

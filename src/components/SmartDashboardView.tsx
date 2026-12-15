@@ -37,6 +37,7 @@ import {
   type WorkspaceTab,
   formatBDT,
   formatDateTimeBD,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 
 interface SmartDashboardViewProps {
@@ -81,6 +82,7 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
   );
 
   const todayStats = useMemo(() => {
+    const productsById = new Map(products.map((product) => [product.id, product]));
     let salesTotal = 0;
     let cashSales = 0;
     let mfsCardSales = 0;
@@ -95,7 +97,11 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
         if (s.paymentMethod === 'cash') cashSales += s.totalAmount;
         else mfsCardSales += s.totalAmount;
         for (const item of s.items) {
-          cogs += (item.costPrice || 0) * item.qty;
+          const product = productsById.get(item.productId);
+          const currentUnitCost = product
+            ? product.costPrice / (item.unit === product.secondaryUnit ? secondaryUnitsPerPrimary(product) : 1)
+            : item.costPrice || 0;
+          cogs += currentUnitCost * item.qty;
         }
       }
     }
@@ -120,7 +126,7 @@ export const SmartDashboardView: React.FC<SmartDashboardViewProps> = ({
       todayCashExpenses,
       estNetProfit,
     };
-  }, [completedSales, expenses, todayIso]);
+  }, [completedSales, expenses, products, todayIso]);
 
   const inventoryAlerts = useMemo(() => {
     const low = products.filter((p) => p.isActive && p.stock > 0 && p.stock <= p.reorderLevel);

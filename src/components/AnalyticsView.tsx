@@ -15,6 +15,7 @@ import {
   type Product,
   type Sale,
   formatBDT,
+  secondaryUnitsPerPrimary,
 } from '../types/pos';
 
 interface AnalyticsViewProps {
@@ -36,6 +37,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   );
 
   const kpis = useMemo(() => {
+    const productsById = new Map(products.map((product) => [product.id, product]));
     let revenue = 0;
     let cogs = 0;
     let discountTotal = 0;
@@ -44,7 +46,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       revenue += sale.totalAmount;
       discountTotal += sale.discountAmount;
       for (const item of sale.items) {
-        cogs += (item.costPrice || 0) * item.qty;
+        const product = productsById.get(item.productId);
+        const currentUnitCost = product
+          ? product.costPrice / (item.unit === product.secondaryUnit ? secondaryUnitsPerPrimary(product) : 1)
+          : item.costPrice || 0;
+        cogs += currentUnitCost * item.qty;
       }
     }
 
@@ -65,7 +71,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       invoiceCount: completedSales.length,
       avgBasket,
     };
-  }, [completedSales, expenses]);
+  }, [completedSales, expenses, products]);
 
   const dailyChartData = useMemo(() => {
     const today = new Date();
