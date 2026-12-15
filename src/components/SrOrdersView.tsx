@@ -116,6 +116,42 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const printChallan = (format: '80mm' | 'a4') => {
     const sheet = document.getElementById('sr-challan-print-sheet');
     if (!sheet) return;
+    if (format === '80mm') {
+      const printWindow = window.open('', '_blank', 'width=420,height=760');
+      if (!printWindow) {
+        window.alert('Allow pop-ups to print the 80mm challan.');
+        return;
+      }
+      const stylesheets = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
+        .map((link) => `<link rel="stylesheet" href="${link.href}">`).join('');
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>80mm ${challanOrder?.orderNumber || 'Challan'}</title>${stylesheets}<style>
+        html,body{width:80mm!important;min-width:80mm!important;margin:0!important;padding:0!important;background:#fff!important}
+        #sr-challan-print-sheet{position:static!important;inset:auto!important;width:80mm!important;min-width:80mm!important;max-width:80mm!important;margin:0!important;padding:3mm!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;font-size:10pt!important}
+        @media print{html,body{width:80mm!important;min-width:80mm!important;margin:0!important;padding:0!important}#sr-challan-print-sheet{position:static!important;width:80mm!important;min-width:80mm!important;max-width:80mm!important;margin:0!important;padding:3mm!important;overflow:visible!important}#sr-challan-print-sheet *{visibility:visible!important}table{width:100%!important;table-layout:fixed!important;font-size:8.5pt!important}th,td{padding:1.4mm .6mm!important;overflow-wrap:anywhere!important}.pt-10{padding-top:7mm!important}.w-60{width:100%!important}}
+      </style></head><body>${sheet.outerHTML}</body></html>`);
+      printWindow.document.close();
+      let printed = false;
+      const printWhenReady = async () => {
+        if (printed || printWindow.closed) return;
+        printed = true;
+        await printWindow.document.fonts?.ready;
+        await Promise.all(Array.from(printWindow.document.images).map((image) => image.decode().catch(() => undefined)));
+        const printSheet = printWindow.document.getElementById('sr-challan-print-sheet');
+        if (!printSheet) return;
+        const pageHeightMm = Math.max(60, Math.ceil((printSheet.scrollHeight + 8) * 25.4 / 96));
+        const pageRule = printWindow.document.createElement('style');
+        pageRule.media = 'print';
+        pageRule.textContent = `@page{size:80mm ${pageHeightMm}mm;margin:0}`;
+        printWindow.document.head.appendChild(pageRule);
+        printWindow.focus();
+        printWindow.onafterprint = () => printWindow.close();
+        printWindow.print();
+      };
+      printWindow.onload = () => { void printWhenReady(); };
+      window.setTimeout(() => { if (!printWindow.closed) void printWhenReady(); }, 800);
+      return;
+    }
     sheet.dataset.printFormat = format;
     let pageStyle = document.getElementById('sr-challan-page-style');
     if (!pageStyle) {
