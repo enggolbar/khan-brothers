@@ -178,10 +178,10 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
               </>}
 
               {(mode==='signup' || (mode==='login' && loginType==='owner')) && <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-slate-700">ইমেইল</span>
+                <span className="mb-1.5 block text-xs font-semibold text-slate-700">{mode==='signup' ? 'ইমেইল' : 'ইউজার আইডি / ইমেইল'}</span>
                 <span className="relative block">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input className={inputClass} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
+                  <input className={inputClass} type={mode==='signup' ? 'email' : 'text'} autoComplete={mode==='signup' ? 'email' : 'username'} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={mode==='signup' ? 'you@example.com' : 'ইউজার আইডি বা ইমেইল'} required />
                 </span>
               </label>}
 

@@ -39,6 +39,23 @@ CREATE TABLE IF NOT EXISTS kb_users (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS kb_shop_users (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  shop_id VARCHAR(128) NOT NULL,
+  owner_id VARCHAR(128) NOT NULL,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  display_name VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(100) NOT NULL,
+  role ENUM('manager','cashier','inventory','accountant') NOT NULL,
+  allowed_tabs JSON NOT NULL,
+  status ENUM('active','disabled') NOT NULL DEFAULT 'active',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX kb_shop_users_owner (owner_id, shop_id, status),
+  CONSTRAINT kb_shop_users_owner_fk FOREIGN KEY (owner_id) REFERENCES kb_users(id) ON DELETE CASCADE,
+  CONSTRAINT kb_shop_users_shop_fk FOREIGN KEY (shop_id) REFERENCES kb_shops(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS kb_signup_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   display_name VARCHAR(100) NOT NULL,

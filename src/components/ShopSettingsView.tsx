@@ -1,27 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import {
   SAAS_PLANS,
   type Branch,
-  type PlanId,
   type Shop,
-  formatBDT,
 } from '../types/pos';
 import {
   deleteBranch,
-  updateShopPlan,
   updateShopProfile,
   upsertBranch,
   type BranchInput,
   type ShopProfileInput,
 } from '../services/posService';
+import { UserAccessManager } from './UserAccessManager';
 
 interface ShopSettingsViewProps {
   shop: Shop;
   branches: Branch[];
   activeBranchId: string;
-  productCount: number;
-  saleCount: number;
+  isDemo?: boolean;
   onSelectBranch: (branchId: string) => void;
 }
 
@@ -29,8 +26,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
   shop,
   branches,
   activeBranchId,
-  productCount,
-  saleCount,
+  isDemo = false,
   onSelectBranch,
 }) => {
   const [profile, setProfile] = useState<ShopProfileInput>({
@@ -42,7 +38,6 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [updatingPlan, setUpdatingPlan] = useState<PlanId | null>(null);
 
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [branchForm, setBranchForm] = useState<BranchInput>({
@@ -76,16 +71,6 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
       window.setTimeout(() => setSavedNotice(false), 2400);
     } finally {
       setSavingProfile(false);
-    }
-  };
-
-  const handleSwitchPlan = async (planId: PlanId) => {
-    if (planId === shop.plan || updatingPlan) return;
-    setUpdatingPlan(planId);
-    try {
-      await updateShopPlan(shop.id, planId);
-    } finally {
-      setUpdatingPlan(null);
     }
   };
 
@@ -125,10 +110,10 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
     <div className="space-y-8 pb-20 lg:pb-8">
       <div>
         <h1 className="font-display text-xl font-bold text-slate-900">
-          Shop Profile, Branches &amp; SaaS Plan
+          Settings
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Manage store identity, retail outlets, and SaaS subscription quotas.
+          Manage store profile, receipt details, and branches.
         </p>
       </div>
 
@@ -261,7 +246,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
               Branches &amp; Counter Terminals
             </h2>
             <p className="text-xs text-slate-500">
-              Using {branches.length} of {activePlan.maxBranches} branch slots on {activePlan.name}
+              {branches.length} of {activePlan.maxBranches} branch slots used
             </p>
           </div>
           <button
@@ -271,7 +256,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
             className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>{branchLimitReached ? 'Plan Branch Limit Reached' : 'Add Branch'}</span>
+            <span>{branchLimitReached ? 'Branch Limit Reached' : 'Add Branch'}</span>
           </button>
         </div>
 
@@ -321,99 +306,7 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
         </div>
       </div>
 
-      {/* SaaS Plan & Quota Metering */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6">
-        <div className="border-b border-slate-100 pb-4">
-          <h2 className="font-display text-base font-bold text-slate-900">
-            SaaS Subscription &amp; Usage Quotas
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Current Plan: <span className="font-semibold text-slate-900">{activePlan.name}</span> ·{' '}
-            {formatBDT(activePlan.monthlyPriceBdt, false)}/month
-          </p>
-        </div>
-
-        {/* Live Usage Bars */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            { label: 'Active SKUs', used: productCount, max: activePlan.maxSkus },
-            { label: 'Synced Branches', used: branches.length, max: activePlan.maxBranches },
-            { label: 'Invoices Logged', used: saleCount, max: activePlan.maxMonthlyInvoices },
-          ].map((meter) => {
-            const pct = Math.min(100, Math.round((meter.used / meter.max) * 100));
-            return (
-              <div key={meter.label} className="p-4 border border-slate-200 rounded-lg space-y-2">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="font-medium text-slate-700">{meter.label}</span>
-                  <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {meter.used.toLocaleString()} / {meter.max.toLocaleString()}
-                  </span>
-                </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-700 rounded-full"
-                    style={{ width: `${Math.max(meter.used > 0 ? 3 : 0, pct)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Plan Switcher Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {SAAS_PLANS.map((plan) => {
-            const isCurrent = plan.id === shop.plan;
-            return (
-              <div
-                key={plan.id}
-                className={`p-5 rounded-xl border flex flex-col justify-between ${
-                  isCurrent ? 'border-emerald-700 bg-emerald-50/30' : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div>
-                  <div className="flex items-baseline justify-between">
-                    <h3 className="font-display text-base font-bold text-slate-900">{plan.name}</h3>
-                    {isCurrent && (
-                      <span className="text-xs font-semibold text-emerald-700">Active</span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">{plan.audience}</p>
-                  <p className="mt-3 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                    {formatBDT(plan.monthlyPriceBdt, false)}
-                    <span className="text-xs font-sans font-normal text-slate-500"> /mo</span>
-                  </p>
-                  <ul className="mt-3 space-y-2 text-xs text-slate-700">
-                    {plan.highlights.map((h) => (
-                      <li key={h} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
-                        <span>{h}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isCurrent || updatingPlan !== null}
-                  onClick={() => void handleSwitchPlan(plan.id)}
-                  className={`mt-5 w-full min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                    isCurrent
-                      ? 'bg-slate-100 text-slate-500 cursor-default'
-                      : 'bg-slate-900 text-white hover:bg-slate-800'
-                  }`}
-                >
-                  {isCurrent
-                    ? 'Current Plan'
-                    : updatingPlan === plan.id
-                      ? 'Updating...'
-                      : `Switch to ${plan.name}`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <UserAccessManager shop={shop} isDemo={isDemo} />
 
       {/* Add Branch Modal */}
       {branchModalOpen && (

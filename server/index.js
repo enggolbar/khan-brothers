@@ -117,6 +117,24 @@ async function ensureAdminTables() {
     INDEX kb_admin_docs_related (related_document_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 }
+async function ensureShopUserTable() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS kb_shop_users (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    shop_id VARCHAR(128) NOT NULL,
+    owner_id VARCHAR(128) NOT NULL,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    display_name VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(100) NOT NULL,
+    role ENUM('manager','cashier','inventory','accountant') NOT NULL,
+    allowed_tabs JSON NOT NULL,
+    status ENUM('active','disabled') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX kb_shop_users_owner (owner_id, shop_id, status),
+    CONSTRAINT kb_shop_users_owner_fk FOREIGN KEY (owner_id) REFERENCES kb_users(id) ON DELETE CASCADE,
+    CONSTRAINT kb_shop_users_shop_fk FOREIGN KEY (shop_id) REFERENCES kb_shops(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+}
 const authRateWindows = new Map();
 function limitAuthAttempts(req,res,next) {
   const now=Date.now(), key=req.ip;
@@ -164,6 +182,17 @@ app.post('/api/auth/signup', limitAuthAttempts, async (req,res) => {
 app.post('/api/auth/login', limitAuthAttempts, async (req,res) => {
   const email=String(req.body?.email||'').trim().toLowerCase(), password=String(req.body?.password||'');
   try {
+    const [staffRows]=await pool.execute(`SELECT su.id,su.shop_id,su.owner_id,su.username,su.display_name,su.password_hash,su.role,su.allowed_tabs,
+        sh.name AS shop_name,u.status AS owner_status
+      FROM kb_shop_users su JOIN kb_shops sh ON sh.id=su.shop_id AND sh.owner_id=su.owner_id
+      JOIN kb_users u ON u.id=su.owner_id WHERE su.username=? AND su.status='active'`,[email]);
+    const staffUser=staffRows[0];
+    if(staffUser) {
+      if(staffUser.owner_status!=='active' || !await bcrypt.compare(password,staffUser.password_hash)) return res.status(401).json({error:'ইউজার আইডি বা পাসওয়ার্ড সঠিক নয়।'});
+      writeSession(req,res,{id:staffUser.owner_id,sessionRole:'shop_staff',shopId:staffUser.shop_id,staffId:staffUser.id});
+      const allowedTabs=typeof staffUser.allowed_tabs==='string'?JSON.parse(staffUser.allowed_tabs):staffUser.allowed_tabs;
+      return res.json({user:{uid:staffUser.owner_id,email:staffUser.username,displayName:staffUser.display_name,role:staffUser.role,businessName:staffUser.shop_name,shopId:staffUser.shop_id,staffId:staffUser.id,allowedTabs}});
+    }
     const [rows]=await pool.execute(`SELECT u.id,u.email,u.display_name,u.password_hash,u.role,u.status,d.business_name
       FROM kb_users u LEFT JOIN kb_signup_requests r ON r.email=u.email AND r.status='approved'
       LEFT JOIN kb_signup_details d ON d.request_id=r.id WHERE u.email=?`,[email]);
@@ -242,6 +271,16 @@ app.get('/api/auth/me', async (req,res) => {
   try {
     const session=readSession(req);
     if(!session) return res.status(401).json({user:null});
+    if(session.role==='shop_staff') {
+      const [rows]=await pool.execute(`SELECT su.id,su.shop_id,su.owner_id,su.username,su.display_name,su.role,su.allowed_tabs,su.status,
+          sh.name AS shop_name,u.status AS owner_status
+        FROM kb_shop_users su JOIN kb_shops sh ON sh.id=su.shop_id AND sh.owner_id=su.owner_id
+        JOIN kb_users u ON u.id=su.owner_id WHERE su.id=? AND su.shop_id=? AND su.owner_id=?`,[session.staffId,session.shopId,session.uid]);
+      const staff=rows[0];
+      if(!staff || staff.status!=='active' || staff.owner_status!=='active') { clearSession(req,res); return res.status(401).json({user:null}); }
+      const allowedTabs=typeof staff.allowed_tabs==='string'?JSON.parse(staff.allowed_tabs):staff.allowed_tabs;
+      return res.json({user:{uid:staff.owner_id,email:staff.username,displayName:staff.display_name,role:staff.role,businessName:staff.shop_name,shopId:staff.shop_id,staffId:staff.id,allowedTabs}});
+    }
     if(session.role==='sr') {
       const [owners]=await pool.execute('SELECT status FROM kb_users WHERE id=?',[session.uid]);
       const member=await getSrMember(session.shopId,session.staffId);
@@ -265,6 +304,14 @@ app.use('/api', async (req, res, next) => {
     const [rows]=await pool.execute('SELECT id,email,display_name,role,status FROM kb_users WHERE id=?',[session.uid]);
     const user=rows[0];
     if(!user || user.status!=='active') { clearSession(req,res); return res.status(401).json({error:'অ্যাকাউন্ট সক্রিয় নেই।'}); }
+    if(session.role==='shop_staff') {
+      const [staffRows]=await pool.execute(`SELECT id,shop_id,owner_id,username,display_name,role,allowed_tabs,status
+        FROM kb_shop_users WHERE id=? AND shop_id=? AND owner_id=?`,[session.staffId,session.shopId,session.uid]);
+      const staff=staffRows[0];
+      if(!staff || staff.status!=='active') { clearSession(req,res); return res.status(401).json({error:'Staff account is inactive.'}); }
+      req.user={uid:user.id,email:staff.username,displayName:staff.display_name,role:staff.role,shopId:staff.shop_id,staffId:staff.id,allowedTabs:typeof staff.allowed_tabs==='string'?JSON.parse(staff.allowed_tabs):staff.allowed_tabs,isShopStaff:true};
+      return next();
+    }
     if(session.role==='sr') {
       const member=await getSrMember(session.shopId,session.staffId);
       if(!member || !member.isActive || member.role!=='sr' || (member.phone||'')!==(session.phoneVersion||'') || (member.pinUpdatedAt||member.pinHash||null)!==(session.pinVersion||null)) { clearSession(req,res); return res.status(401).json({error:'SR account is inactive or credentials changed.'}); }
@@ -272,6 +319,73 @@ app.use('/api', async (req, res, next) => {
     } else req.user = {uid:user.id,email:user.email,displayName:user.display_name,role:user.role};
     next();
   } catch { res.status(401).json({ error: 'সেশন যাচাই করা যায়নি। আবার সাইন ইন করুন।' }); }
+});
+
+const workspaceTabs=new Set(['dashboard','pos','sr-orders','ledger','inventory','sales','shifts','customers','suppliers','purchases','barcodes','expenses','staff','analytics']);
+const collectionTabs={
+  branches:['settings','dashboard','pos','sr-orders','inventory','sales','shifts','customers','suppliers','purchases','barcodes','expenses','staff','analytics','ledger'],
+  products:['dashboard','pos','sr-orders','inventory','sales','purchases','barcodes','analytics'],
+  sales:['dashboard','pos','sr-orders','sales','shifts','analytics'],
+  customers:['dashboard','pos','sr-orders','sales','customers','ledger','analytics'],
+  staff:['staff','sr-orders'],
+  suppliers:['suppliers','purchases'],
+  purchases:['purchases'],
+  expenses:['expenses','shifts','analytics'],
+  shifts:['shifts','analytics'],
+  srOrders:['dashboard','sr-orders','analytics'],
+  ledgerEntries:['pos','ledger','sr-orders','sales','customers','analytics'],
+  srCollectionRequests:['ledger','sr-orders'],
+};
+function cleanAllowedTabs(value) {
+  if(!Array.isArray(value)) throw new Error('Select at least one menu.');
+  const result=[...new Set(value.map(String).filter((tab)=>workspaceTabs.has(tab)))];
+  if(!result.length) throw new Error('Select at least one menu.');
+  return result;
+}
+function staffCanReadCollection(user,collection) {
+  const required=collectionTabs[collection];
+  return Boolean(required && required.some((tab)=>user.allowedTabs.includes(tab)));
+}
+app.get('/api/shop-users', async (req,res) => {
+  const shopId=String(req.query.shopId||'');
+  if(req.user.role!=='owner' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
+  try {
+    const [rows]=await pool.execute(`SELECT id,username,display_name AS displayName,role,allowed_tabs,status,created_at AS createdAt FROM kb_shop_users WHERE shop_id=? AND owner_id=? ORDER BY display_name`,[shopId,req.user.uid]);
+    res.json(rows.map((row)=>({id:row.id,username:row.username,displayName:row.displayName,role:row.role,status:row.status,createdAt:row.createdAt,allowedTabs:typeof row.allowed_tabs==='string'?JSON.parse(row.allowed_tabs):row.allowed_tabs})));
+  } catch { res.status(500).json({error:'Could not load shop users.'}); }
+});
+app.post('/api/shop-users', async (req,res) => {
+  const shopId=String(req.body?.shopId||''), username=String(req.body?.username||'').trim().toLowerCase();
+  const displayName=String(req.body?.displayName||'').trim().slice(0,100), password=String(req.body?.password||''), role=String(req.body?.role||'');
+  if(req.user.role!=='owner' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
+  if(!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(username) || !displayName || !['manager','cashier','inventory','accountant'].includes(role) || password.length<8 || Buffer.byteLength(password,'utf8')>72) return res.status(400).json({error:'Enter a valid user ID, name, role, and password (8–72 bytes).'});
+  let allowedTabs;
+  try { allowedTabs=cleanAllowedTabs(req.body?.allowedTabs); }
+  catch(error) { return res.status(400).json({error:error.message}); }
+  try {
+    const passwordHash=await bcrypt.hash(password,12), id=crypto.randomUUID();
+    await pool.execute(`INSERT INTO kb_shop_users(id,shop_id,owner_id,username,display_name,password_hash,role,allowed_tabs,status)
+      VALUES(?,?,?,?,?,?,?,?,'active')`,[id,shopId,req.user.uid,username,displayName,passwordHash,role,JSON.stringify(allowedTabs)]);
+    res.status(201).json({id,shopId,username,displayName,role,allowedTabs,status:'active'});
+  } catch(error) {
+    if(error.code==='ER_DUP_ENTRY') return res.status(409).json({error:'That user ID is already in use. Choose another one.'});
+    res.status(500).json({error:'Could not create the user account.'});
+  }
+});
+app.patch('/api/shop-users/:id', async (req,res) => {
+  const shopId=String(req.body?.shopId||'');
+  if(req.user.role!=='owner' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
+  const role=String(req.body?.role||''), displayName=String(req.body?.displayName||'').trim().slice(0,100), status=String(req.body?.status||'active'), password=String(req.body?.password||'');
+  if(!['manager','cashier','inventory','accountant'].includes(role) || !displayName || !['active','disabled'].includes(status) || (password && (password.length<8 || Buffer.byteLength(password,'utf8')>72))) return res.status(400).json({error:'Invalid account settings.'});
+  let allowedTabs;
+  try { allowedTabs=cleanAllowedTabs(req.body?.allowedTabs); }
+  catch(error) { return res.status(400).json({error:error.message}); }
+  try {
+    const passwordHash=password?await bcrypt.hash(password,12):null;
+    const [result]=await pool.execute(`UPDATE kb_shop_users SET display_name=?,role=?,allowed_tabs=?,status=?,password_hash=COALESCE(?,password_hash) WHERE id=? AND shop_id=? AND owner_id=?`,[displayName,role,JSON.stringify(allowedTabs),status,passwordHash,req.params.id,shopId,req.user.uid]);
+    if(!result.affectedRows) return res.status(404).json({error:'Shop user not found.'});
+    res.json({ok:true});
+  } catch { res.status(500).json({error:'Could not update the user account.'}); }
 });
 
 app.get('/api/admin/signup-requests', async (req,res) => {
@@ -572,7 +686,7 @@ app.post('/api/sr-collection-requests/:id/decision', async (req,res) => {
   const shopId=String(req.body?.shopId||'');
   const decision=req.body?.decision;
   if(!['approve','reject'].includes(decision)) return res.status(400).json({error:'Invalid collection decision.'});
-  if(req.user.role==='sr' || req.user.role==='super_admin' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
+  if(req.user.role!=='owner' || !(await authorizeShop(req.user.uid,shopId))) return res.status(403).json({error:'Shop owner access is required.'});
   const requestId=String(req.params.id||'');
   const requestPath=`shops/${shopId}/srCollectionRequests`;
   const conn=await pool.getConnection();
@@ -621,6 +735,10 @@ app.get('/api/docs', async (req, res) => {
     const parts = parsePath(req.query.path);
     if (parts.length % 2 !== 1) return res.status(400).json({ error: 'Expected collection path' });
     if (parts[0] === 'shops' && parts.length === 1) {
+      if(req.user.isShopStaff) {
+        const [rows]=await pool.execute('SELECT id,name,branch_name,address,phone,bin_number,default_vat_rate,receipt_footer,plan,currency,invoice_counter,owner_id,created_at,updated_at FROM kb_shops WHERE id=? AND owner_id=?',[req.user.shopId,req.user.uid]);
+        return res.json(rows.map((r)=>({id:r.id,ownerId:r.owner_id,name:r.name,branchName:r.branch_name,address:r.address,phone:r.phone,binNumber:'',defaultVatRate:0,receiptFooter:'',plan:'starter',currency:'BDT',invoiceCounter:0,createdAt:r.created_at,updatedAt:r.updated_at})));
+      }
       if(req.user.role==='sr') {
         const [rows]=await pool.execute('SELECT id, name, branch_name, address, phone, bin_number, default_vat_rate, receipt_footer, plan, currency, invoice_counter, owner_id, created_at, updated_at FROM kb_shops WHERE id=? AND owner_id=?',[req.user.shopId,req.user.uid]);
         return res.json(rows.map((r) => ({ id:r.id, ownerId:r.owner_id, name:r.name, branchName:r.branch_name, address:r.address, phone:r.phone, binNumber:'', defaultVatRate:0, receiptFooter:'', plan:'starter', currency:'BDT', invoiceCounter:0, createdAt:r.created_at, updatedAt:r.updated_at })));
@@ -629,6 +747,7 @@ app.get('/api/docs', async (req, res) => {
       return res.json(rows.map((r) => ({ id:r.id, ownerId:r.owner_id, name:r.name, branchName:r.branch_name, address:r.address, phone:r.phone, binNumber:r.bin_number, defaultVatRate:Number(r.default_vat_rate), receiptFooter:r.receipt_footer, plan:r.plan, currency:r.currency, invoiceCounter:r.invoice_counter, createdAt:r.created_at, updatedAt:r.updated_at })));
     }
     if (parts[0] !== 'shops' || parts.length < 3 || !(await authorizeShop(req.user.uid, parts[1]))) return res.status(403).json({ error: 'Access denied' });
+    if(req.user.isShopStaff && (parts[1]!==req.user.shopId || parts.length!==3 || !staffCanReadCollection(req.user,parts[2]))) return res.json([]);
     if(req.user.role==='sr') {
       const allowed=['branches','products','customers','staff','srOrders','ledgerEntries','srCollectionRequests'];
       if(parts[1]!==req.user.shopId) return res.status(403).json({error:'Access denied'});
@@ -637,6 +756,9 @@ app.get('/api/docs', async (req, res) => {
     const [rows] = await pool.execute('SELECT doc_id, data_json FROM kb_documents WHERE shop_id=? AND collection_path=?', [parts[1], parts.join('/')]);
     const where = JSON.parse(req.query.where || '[]');
     let docs=rows.map(shape).filter((doc) => where.every(([key, op, value]) => op === '==' && doc[key] === value));
+    if(req.user.isShopStaff && parts[2]==='sales' && !['dashboard','pos','sales','analytics','shifts'].some((tab)=>req.user.allowedTabs.includes(tab))) {
+      docs=docs.filter((doc)=>doc.originType==='sr');
+    }
     if(req.user.role==='sr') {
       if(parts[2]==='staff') docs=docs.filter((doc)=>doc.id===req.user.staffId);
       if(parts[2]==='branches') docs=docs.filter((doc)=>doc.name===req.user.branchName);
@@ -668,6 +790,11 @@ app.post('/api/batch', async (req, res) => {
     for (const op of ops) {
       const parts = parsePath(op.path); const isShop = parts.length === 2 && parts[0] === 'shops';
       const payload = op.data || {};
+      if(req.user.isShopStaff) {
+        const collectionName=parts.slice(2,-1).join('/');
+        const counterUpdate=isShop && op.type==='update' && req.user.allowedTabs.includes('pos') && Object.keys(payload).every((key)=>['invoiceCounter','updatedAt'].includes(key));
+        if(parts[0]!=='shops' || parts[1]!==req.user.shopId || (isShop ? !counterUpdate : parts.length!==4 || !staffCanReadCollection(req.user,collectionName))) throw new Error('This account does not have access to that menu.');
+      }
       if(req.user.role==='sr') {
         const coll=parts.slice(2,-1).join('/');
         if(parts[0]!=='shops' || parts[1]!==req.user.shopId || parts.length!==4) throw new Error('Access denied');
@@ -826,6 +953,7 @@ app.get('*', (_req, res) => {
 });
 const port = Number(process.env.PORT || 3000);
 ensureAdminTables()
+  .then(() => ensureShopUserTable())
   .then(() => ensureSuperAdmin())
   .then(() => {
     app.listen(port, '0.0.0.0', () => console.log(`KB Shop listening on ${port}`));

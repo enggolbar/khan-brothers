@@ -199,9 +199,9 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         id: 'settings',
-        label: 'Shop & SaaS Plan',
-        shortLabel: 'Shop',
-        description: 'Store profile, BIN, branches & plan',
+        label: 'Settings',
+        shortLabel: 'Settings',
+        description: 'Store profile, BIN & branches',
         icon: Building2,
       },
     ],
@@ -210,6 +210,13 @@ const NAV_GROUPS: NavGroup[] = [
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 const SR_NAV_GROUPS = NAV_GROUPS.filter((g) => g.title === 'Distribution & Due');
+function navGroupsForUser(user: AppUser | null): NavGroup[] {
+  if (user?.role === 'sr') return SR_NAV_GROUPS;
+  if (!user || user.role === 'owner' || user.role === 'super_admin') return NAV_GROUPS;
+  const allowed = new Set(user.allowedTabs || []);
+  return NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => allowed.has(item.id)) }))
+    .filter((group) => group.items.length > 0);
+}
 
 const STORE_LOGO_URL = '/assets/aistudio/M_S_Khan_Brothers_Gold-Blue_Badge_cceec1db.png';
 
@@ -342,6 +349,13 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!user || ['owner', 'super_admin', 'sr'].includes(user.role)) return;
+    const allowedTabs = user.allowedTabs || [];
+    if (!allowedTabs.includes(activeTab)) setActiveTab(allowedTabs[0] || 'dashboard');
+    if (user.shopId && user.shopId !== activeShopId) setActiveShopId(user.shopId);
+  }, [user, activeTab, activeShopId]);
+
   // Subscribe to owner's cloud shops
   useEffect(() => {
     if (!authReady || !user || user.role === 'super_admin' || isAdminRoute) return;
@@ -362,7 +376,7 @@ export default function App() {
         setShops(list);
         setShopsLoaded(true);
 
-        if (list.length === 0 && user.role !== 'sr' && !provisioningRef.current) {
+        if (list.length === 0 && user.role === 'owner' && !provisioningRef.current) {
           provisioningRef.current = true;
           void createDefaultShop(user, user.businessName || undefined)
             .then((createdId) => {
@@ -705,7 +719,7 @@ export default function App() {
 
   const filteredQuickMenus = useMemo(() => {
     const q = quickJumpQuery.trim().toLowerCase();
-    const allowed = user?.role === 'sr' ? SR_NAV_GROUPS.flatMap((group) => group.items) : ALL_NAV_ITEMS;
+    const allowed = navGroupsForUser(user).flatMap((group) => group.items);
     if (!q) return allowed;
     return allowed.filter(
       (item) =>
@@ -713,7 +727,7 @@ export default function App() {
         item.description.toLowerCase().includes(q) ||
         item.shortLabel.toLowerCase().includes(q)
     );
-  }, [quickJumpQuery, user?.role]);
+  }, [quickJumpQuery, user]);
 
   const getAuthErrorMessage = (error: unknown) => {
     const code = (error as { code?: string })?.code || '';
@@ -742,6 +756,10 @@ export default function App() {
   const handleEmailSignIn = (email: string, password: string) => runAuthAction(async () => {
     const nextUser = await signIn(email, password);
     setUser(nextUser);
+    if (nextUser.role !== 'owner' && nextUser.role !== 'super_admin' && nextUser.role !== 'sr') {
+      setActiveTab(nextUser.allowedTabs?.[0] || 'dashboard');
+      if (nextUser.shopId) setActiveShopId(nextUser.shopId);
+    }
   });
 
   const handleAdminSignIn = (email: string, password: string) => runAuthAction(async () => {
@@ -855,9 +873,24 @@ export default function App() {
     );
   }
 
-  const visibleNavGroups = user.role==='sr' ? SR_NAV_GROUPS : NAV_GROUPS;
+  const visibleNavGroups = navGroupsForUser(user);
   const visibleNavItems = visibleNavGroups.flatMap((group)=>group.items);
   const activeNavMeta = visibleNavItems.find((i) => i.id === activeTab) || visibleNavItems[0] || ALL_NAV_ITEMS[0];
+  const bottomNavItems: Pick<NavGroup['items'][number], 'id' | 'label' | 'icon'>[] = user.role === 'sr'
+    ? [
+        { id: 'sr-orders', label: 'Orders', icon: Truck },
+        { id: 'ledger', label: 'Due/Baki', icon: BookOpenCheck },
+        { id: 'customers', label: 'Retailers', icon: Users },
+      ]
+    : user.role === 'owner' || user.role === 'super_admin'
+      ? [
+          { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+          { id: 'pos', label: 'POS', icon: ShoppingCart },
+          { id: 'sr-orders', label: 'SR Orders', icon: Truck },
+          { id: 'ledger', label: 'Due/Baki', icon: BookOpenCheck },
+        ]
+      : visibleNavItems.slice(0, 4).map(({ id, label, icon }) => ({ id, label: label.slice(0, 9), icon }));
+  const isExtraMenuActive = !bottomNavItems.some((item) => item.id === activeTab);
   const activeBranchName = activeBranch?.name || activeShop.branchName;
   const cashierName = user.displayName || user.email?.split('@')[0] || 'Cashier';
   const cashierInitials = cashierName
@@ -1081,7 +1114,7 @@ export default function App() {
               </select>
             )}
 
-            {user.role!=='sr' && activeTab !== 'pos' && (
+            {user.role!=='sr' && visibleNavItems.some((item) => item.id === 'pos') && activeTab !== 'pos' && (
               <button
                 type="button"
                 onClick={() => navigateTo('pos')}
@@ -1234,8 +1267,7 @@ export default function App() {
               shop={activeShop}
               branches={branches}
               activeBranchId={activeBranch?.id || ''}
-              productCount={products.length}
-              saleCount={sales.length}
+              isDemo={user.isDemo}
               onSelectBranch={(id) => setActiveBranchId(id)}
             />
           )}
@@ -1247,19 +1279,8 @@ export default function App() {
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-3 left-3 right-3 z-40 bg-[#0756A5]/90 text-white backdrop-blur-2xl border border-white/25 rounded-2xl shadow-2xl shadow-blue-950/25 pb-safe overflow-hidden"
       >
-        <div className={`grid ${user.role==='sr' ? 'grid-cols-4' : 'grid-cols-5'} h-16 p-1`}>
-          {(
-            user.role==='sr' ? [
-              { id: 'sr-orders', label: 'Orders', icon: Truck },
-              { id: 'ledger', label: 'Due/Baki', icon: BookOpenCheck },
-              { id: 'customers', label: 'Retailers', icon: Users },
-            ] as const : [
-              { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
-              { id: 'pos', label: 'POS', icon: ShoppingCart },
-              { id: 'sr-orders', label: 'SR Orders', icon: Truck },
-              { id: 'ledger', label: 'Due/Baki', icon: BookOpenCheck },
-            ] as const
-          ).map((item) => {
+        <div className="grid h-16 p-1" style={{ gridTemplateColumns: `repeat(${bottomNavItems.length + 1}, minmax(0, 1fr))` }}>
+          {bottomNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id && !mobileMenuOpen;
             return (
@@ -1281,14 +1302,12 @@ export default function App() {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-colors ${
-              mobileMenuOpen ||
-              (user.role==='sr' ? !['sr-orders','ledger','customers'].includes(activeTab) : !['dashboard', 'pos', 'sr-orders', 'ledger'].includes(activeTab))
+              mobileMenuOpen || isExtraMenuActive
                 ? 'bg-white/20 text-white font-semibold'
                 : 'text-blue-50/75 hover:bg-white/10 hover:text-white'
             }`}
           >
-            {(mobileMenuOpen ||
-              (user.role==='sr' ? !['sr-orders','ledger','customers'].includes(activeTab) : !['dashboard', 'pos', 'sr-orders', 'ledger'].includes(activeTab))) && (
+            {(mobileMenuOpen || isExtraMenuActive) && (
               <span className="absolute inset-1 rounded-xl ring-1 ring-inset ring-white/15 pointer-events-none" />
             )}
             <LayoutGrid className="w-5 h-5" />

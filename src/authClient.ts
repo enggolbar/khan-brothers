@@ -2,7 +2,7 @@ export interface AppUser {
   uid: string;
   email: string;
   displayName: string;
-  role: 'owner' | 'super_admin' | 'sr';
+  role: 'owner' | 'super_admin' | 'sr' | 'manager' | 'cashier' | 'inventory' | 'accountant';
   businessName?: string;
   isDemo?: boolean;
   localDemo?: boolean;
@@ -11,6 +11,7 @@ export interface AppUser {
   staffPhone?: string;
   routeArea?: string;
   branchName?: string;
+  allowedTabs?: import('./types/pos').WorkspaceTab[];
 }
 
 const localDemoKey='kbshop.local-demo-session.v1';
