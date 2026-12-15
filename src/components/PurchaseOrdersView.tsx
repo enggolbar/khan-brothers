@@ -44,6 +44,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
 }) => {
   const [modalOpen, setModalOpen] = useState(false);
   const [supplierId, setSupplierId] = useState('');
+  const [selectedBrand, setSelectedBrand] = useState('');
   const [selectedProductId, setSelectedProductId] = useState('');
   const [lineQty, setLineQty] = useState('20');
   const [lineCost, setLineCost] = useState('');
@@ -65,6 +66,18 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
     for (const s of suppliers) m.set(s.id, s);
     return m;
   }, [suppliers]);
+
+  const productBrands = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const product of products) {
+      const name = product.brand?.trim() || 'Unbranded';
+      names.set(name.toLocaleLowerCase(), name);
+    }
+    return [...names.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [products]);
+  const brandProducts = useMemo(() => products.filter((product) =>
+    (product.brand?.trim().toLocaleLowerCase() || 'unbranded') === selectedBrand
+  ), [products, selectedBrand]);
 
   const poTotal = useMemo(
     () => Number(poItems.reduce((sum, i) => sum + i.lineTotal, 0).toFixed(2)),
@@ -122,6 +135,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
       ];
     });
     setSelectedProductId('');
+    setSelectedBrand('');
     setLineQty('20');
     setLineCost('');
   };
@@ -510,12 +524,23 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
                     <p className="text-xs font-semibold text-slate-700">Add Stock Line Item</p>
                     <div className="grid grid-cols-12 gap-2">
                       <select
+                        value={selectedBrand}
+                        onChange={(e) => { setSelectedBrand(e.target.value); setSelectedProductId(''); setLineCost(''); }}
+                        aria-label="Select brand"
+                        className="col-span-12 sm:col-span-4 min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                      >
+                        <option value="">Select brand...</option>
+                        {productBrands.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+                      </select>
+                      <select
                         value={selectedProductId}
                         onChange={(e) => handleProductPick(e.target.value)}
-                        className="col-span-12 sm:col-span-6 min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                        disabled={!selectedBrand}
+                        aria-label="Select product"
+                        className="col-span-12 sm:col-span-4 min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg disabled:bg-slate-100"
                       >
-                        <option value="">Select product...</option>
-                        {products.map((p) => (
+                        <option value="">{selectedBrand ? 'Select product...' : 'Choose brand first...'}</option>
+                        {brandProducts.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name} (Stock: {p.stock})
                           </option>
@@ -527,7 +552,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
                         placeholder="Qty"
                         value={lineQty}
                         onChange={(e) => setLineQty(e.target.value)}
-                        className="col-span-4 sm:col-span-2 min-h-[40px] px-2.5 py-1.5 font-mono text-xs bg-white border border-slate-200 rounded-lg tabular-nums"
+                        className="col-span-4 sm:col-span-1 min-h-[40px] px-2.5 py-1.5 font-mono text-xs bg-white border border-slate-200 rounded-lg tabular-nums"
                       />
                       <input
                         type="number"
@@ -542,7 +567,7 @@ export const PurchaseOrdersView: React.FC<PurchaseOrdersViewProps> = ({
                         type="button"
                         onClick={handleAddLine}
                         disabled={!selectedProductId}
-                        className="col-span-3 sm:col-span-2 min-h-[40px] text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-40 rounded-lg cursor-pointer"
+                        className="col-span-3 sm:col-span-1 min-h-[40px] text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-40 rounded-lg cursor-pointer"
                       >
                         Add
                       </button>
