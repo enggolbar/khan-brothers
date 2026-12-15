@@ -5,6 +5,7 @@ import {
   MapPin,
   Plus,
   Printer,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -34,6 +35,7 @@ import {
   createSrOrder,
   deliverSrOrderBatch,
   deleteSrOrder,
+  returnSrOrderItems,
   seedRangamatiDistributionData,
 } from '../services/operationsService';
 import { upsertCustomer } from '../services/posService';
@@ -107,6 +109,10 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
   const [delivering, setDelivering] = useState(false);
 
   const [challanOrder, setChallanOrder] = useState<SrOrder | null>(null);
+  const [returnTarget, setReturnTarget] = useState<SrOrder | null>(null);
+  const [returnQtyInputs, setReturnQtyInputs] = useState<Record<number, string>>({});
+  const [returnNote, setReturnNote] = useState('');
+  const [returning, setReturning] = useState(false);
   const printChallan = (format: '80mm' | 'a4') => {
     const sheet = document.getElementById('sr-challan-print-sheet');
     if (!sheet) return;
@@ -501,6 +507,32 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
     }
   };
 
+  const handleConfirmReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnTarget || returning) return;
+    setReturning(true);
+    try {
+      const quantities = returnTarget.items.map((_, index) => Number(returnQtyInputs[index] || 0));
+      const customer = returnTarget.customerId ? customersMap.get(returnTarget.customerId) || null : null;
+      const updated = await returnSrOrderItems(shop.id, returnTarget, quantities, productsMap, customer, returnNote);
+      setReturnTarget(null);
+      setReturnQtyInputs({});
+      setReturnNote('');
+      setChallanOrder(asAdjustedChallan(updated));
+      showToast(`Return processed. Adjusted bill ${updated.orderNumber}-A${updated.returnCount} is ready.`);
+    } finally {
+      setReturning(false);
+    }
+  };
+
+  const asAdjustedChallan = (order: SrOrder): SrOrder => ({
+    ...order,
+    orderNumber: order.returnCount ? `${order.orderNumber}-A${order.returnCount}` : order.orderNumber,
+    items: order.items.map((item) => ({ ...item, qty: item.qty - (item.returnedQty || 0) }))
+      .filter((item) => item.qty > 0)
+      .map((item) => ({ ...item, lineTotal: Number((item.qty * item.unitPrice).toFixed(2)) })),
+  });
+
   const handleSeedDistributionDemo = async () => {
     setSeedingDemo(true);
     try {
@@ -816,9 +848,19 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                                 </button>
                               </>
                             )}
+                            {!isSrPortal && order.status === 'delivered' && order.items.some((item) => item.qty > (item.returnedQty || 0)) && (
+                              <button
+                                type="button"
+                                onClick={() => { setReturnTarget(order); setReturnQtyInputs({}); setReturnNote(''); }}
+                                title="Return products and create adjusted bill"
+                                className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-md cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" /><span>Return</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => setChallanOrder(order)}
+                              onClick={() => setChallanOrder(asAdjustedChallan(order))}
                               title="Print Delivery Challan"
                               className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md cursor-pointer"
                             >
@@ -1314,6 +1356,32 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
       )}
 
       {/* Deliver & Collect Modal */}
+      {returnTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <form onSubmit={handleConfirmReturn} className="bg-white w-full max-w-lg max-h-[90vh] rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div><h2 className="font-display text-base font-bold text-slate-900">Return SR Products</h2><p className="text-xs text-slate-500">{returnTarget.orderNumber} · Returned goods go back to stock</p></div>
+              <button type="button" onClick={() => setReturnTarget(null)} className="p-2 text-slate-500"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3">
+              {returnTarget.items.map((item, index) => {
+                const remaining = Math.max(0, item.qty - (item.returnedQty || 0));
+                return <label key={`${item.productId}-${index}`} className="grid grid-cols-[1fr_100px] items-center gap-3 rounded-lg border border-slate-200 p-3">
+                  <span className="min-w-0"><span className="block text-sm font-medium text-slate-900">{item.name}</span><span className="text-xs text-slate-500">Delivered: {item.qty} · Already returned: {item.returnedQty || 0} · Returnable: {remaining} {item.unit}</span></span>
+                  <input type="number" min="0" max={remaining} step="any" value={returnQtyInputs[index] || ''} onChange={(event) => setReturnQtyInputs((current) => ({ ...current, [index]: event.target.value }))} placeholder="Return qty" className="min-h-10 w-full rounded-lg border border-slate-200 px-2 text-right font-mono text-sm" />
+                </label>;
+              })}
+              <label className="block text-xs font-semibold text-slate-700">Return note<input value={returnNote} onChange={(event) => setReturnNote(event.target.value)} placeholder="Reason / condition" className="mt-1 min-h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal" /></label>
+              <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Returned quantity will be added to stock. Sales, retailer due, and profit will be adjusted, and a revised bill will be created.</p>
+            </div>
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
+              <button type="button" onClick={() => setReturnTarget(null)} className="min-h-10 px-4 rounded-lg border border-slate-200 text-sm">Cancel</button>
+              <button type="submit" disabled={returning || !Object.values(returnQtyInputs).some((qty) => Number(qty) > 0)} className="min-h-10 px-4 rounded-lg bg-amber-700 text-sm font-semibold text-white disabled:opacity-50">{returning ? 'Processing…' : 'Process Return & Create Bill'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {deliverTarget && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -1462,7 +1530,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
           <div className="bg-white w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-slate-900">
-                Distribution Delivery Challan · {challanOrder.orderNumber}
+                {challanOrder.returnCount ? 'Adjusted Delivery Bill' : 'Distribution Delivery Challan'} · {challanOrder.orderNumber}
               </h2>
               <button
                 type="button"
@@ -1495,7 +1563,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                     </div>
                   </div>
                   <div className="text-right font-mono text-xs shrink-0">
-                    <p className="font-bold text-sm uppercase">Delivery Challan</p>
+                    <p className="font-bold text-sm uppercase">{challanOrder.returnCount ? 'Adjusted Bill' : 'Delivery Challan'}</p>
                     <p>{challanOrder.orderNumber}</p>
                     <p className="text-slate-600">{formatDateTimeBD(challanOrder.createdAt)}</p>
                   </div>
@@ -1571,6 +1639,7 @@ export const SrOrdersView: React.FC<SrOrdersViewProps> = ({
                       <span>Due / Baki:</span>
                       <span>{formatBDT(challanOrder.dueAmount)}</span>
                     </div>
+                    {challanOrder.refundDue ? <div className="flex justify-between text-amber-700"><span>Refund / credit due:</span><span>{formatBDT(challanOrder.refundDue)}</span></div> : null}
                   </div>
                 </div>
 

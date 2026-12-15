@@ -14,6 +14,7 @@ export type LedgerPartyType = 'customer' | 'supplier';
 export type LedgerEntryType =
   | 'credit_sale'
   | 'sr_delivery'
+  | 'sr_return'
   | 'customer_collection'
   | 'purchase_due'
   | 'supplier_payment'
@@ -289,6 +290,7 @@ export interface SrOrderItem {
   unit: string;
   primaryUnitsPerUnit?: number;
   qty: number;
+  returnedQty?: number;
   unitPrice: number;
   costPrice: number;
   lineTotal: number;
@@ -311,6 +313,8 @@ export interface SrOrder {
   subtotal: number;
   discountAmount: number;
   totalAmount: number;
+  returnCount?: number;
+  refundDue?: number;
   paidAmount: number;
   dueAmount: number;
   paymentMethod: SrOrderPaymentMethod;

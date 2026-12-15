@@ -57,6 +57,7 @@ const PAY_METHODS: { id: LedgerPaymentMethod; label: string }[] = [
 const ENTRY_TYPE_LABELS: Record<LedgerEntryType, { label: string; direction: 'debit' | 'credit' }> = {
   credit_sale: { label: 'POS Credit Sale', direction: 'debit' },
   sr_delivery: { label: 'SR Delivery Bill', direction: 'debit' },
+  sr_return: { label: 'SR Product Return', direction: 'credit' },
   customer_collection: { label: 'Customer Collection', direction: 'credit' },
   purchase_due: { label: 'Supplier Purchase Bill', direction: 'debit' },
   supplier_payment: { label: 'Supplier Payment', direction: 'credit' },
@@ -123,7 +124,7 @@ export const DueLedgerView: React.FC<DueLedgerViewProps> = ({
       const matchesSr = entry.srId === srFilter ||
         (!entry.srId && selected && entry.notes.includes(`SR ${selected.name}`));
       if (!matchesSr) return;
-      const sign = entry.entryType === 'customer_collection' ? -1 : 1;
+      const sign = entry.entryType === 'customer_collection' || entry.entryType === 'sr_return' ? -1 : 1;
       balances.set(entry.partyId, (balances.get(entry.partyId) || 0) + sign * Number(entry.amount || 0));
     });
     return balances;

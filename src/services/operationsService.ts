@@ -395,7 +395,7 @@ export async function deleteLedgerEntry(
   const path = `shops/${shopId}/ledgerEntries/${entry.id}`;
   try {
     const batch = writeBatch(db);
-    const isPayment = entry.entryType === 'customer_collection' || entry.entryType === 'supplier_payment';
+    const isPayment = entry.entryType === 'customer_collection' || entry.entryType === 'supplier_payment' || entry.entryType === 'sr_return';
     const delta = isPayment ? entry.amount : -entry.amount;
     if (entry.partyType === 'customer' && customer) {
       batch.update(doc(db, 'shops', shopId, 'customers', customer.id), {
@@ -424,7 +424,8 @@ export async function deleteSrOrder(shopId: string, order: SrOrder, productsMap:
       for (const item of order.items) {
         const product = productsMap.get(item.productId);
         if (!product) continue;
-        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + recordedQuantityInPrimaryUnits(product, item));
+        const remainingQty = Math.max(0, item.qty - (item.returnedQty || 0));
+        restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + recordedQuantityInPrimaryUnits(product, { ...item, qty: remainingQty }));
       }
       for (const [productId, quantity] of restoreByProduct) {
         const product = productsMap.get(productId);
@@ -938,6 +939,109 @@ export async function deliverSrOrderBatch(
   } catch (error) {
     handleDataError(error, OperationType.UPDATE, `shops/${shopId}/srOrders/${order.id}`);
   }
+}
+
+export async function returnSrOrderItems(
+  shopId: string,
+  order: SrOrder,
+  returnQuantities: number[],
+  productsMap: Map<string, Product>,
+  customer: Customer | null,
+  returnNote: string
+): Promise<SrOrder> {
+  if (order.status !== 'delivered') throw new Error('Only delivered SR orders can be returned.');
+  const returnedItems = order.items.map((item, index) => {
+    const requested = Number(returnQuantities[index] || 0);
+    const remaining = Math.max(0, item.qty - (item.returnedQty || 0));
+    if (!Number.isFinite(requested) || requested < 0 || requested > remaining) {
+      throw new Error(`Return quantity for ${item.name} exceeds the quantity delivered.`);
+    }
+    return { ...item, returnedQty: Number(((item.returnedQty || 0) + requested).toFixed(4)) };
+  });
+  const returnedNow = order.items.reduce((sum, item, index) => sum + Number(returnQuantities[index] || 0), 0);
+  if (returnedNow <= 0) throw new Error('Enter at least one returned item quantity.');
+
+  const adjustedItems = returnedItems
+    .map((item) => ({ ...item, qty: Number((item.qty - (item.returnedQty || 0)).toFixed(4)), lineTotal: Number(((item.qty - (item.returnedQty || 0)) * item.unitPrice).toFixed(2)) }))
+    .filter((item) => item.qty > 0);
+  const subtotal = Number(adjustedItems.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2));
+  const discountAmount = order.subtotal > 0 ? Number((order.discountAmount * subtotal / order.subtotal).toFixed(2)) : 0;
+  const totalAmount = Number(Math.max(0, subtotal - discountAmount).toFixed(2));
+  const returnValue = Number(Math.max(0, order.totalAmount - totalAmount).toFixed(2));
+  const paidAmount = Number(Math.min(order.paidAmount, totalAmount).toFixed(2));
+  const dueAmount = Number(Math.max(0, totalAmount - paidAmount).toFixed(2));
+  const returnCount = (order.returnCount || 0) + 1;
+  const nextRefundDue = Number(((order.refundDue || 0) + Math.max(0, order.paidAmount - totalAmount)).toFixed(2));
+  const updatedOrder: SrOrder = {
+    ...order, items: returnedItems, itemCount: adjustedItems.reduce((sum, item) => sum + item.qty, 0),
+    subtotal, discountAmount, totalAmount, paidAmount, dueAmount, returnCount, refundDue: nextRefundDue,
+    notes: sanitizeStr(returnNote || order.notes, 240),
+  };
+
+  const batch = writeBatch(db);
+  const orderRef = doc(db, 'shops', shopId, 'srOrders', order.id);
+  batch.update(orderRef, {
+    items: returnedItems, itemCount: updatedOrder.itemCount, subtotal, discountAmount, totalAmount,
+    paidAmount, dueAmount, returnCount, refundDue: nextRefundDue,
+    notes: updatedOrder.notes, updatedAt: serverTimestamp(),
+  });
+
+  const oldSaleId = returnCount === 1 ? `sr_${order.id}` : `sr_${order.id}_adj_${returnCount - 1}`;
+  const adjustedSaleId = `sr_${order.id}_adj_${returnCount}`;
+  batch.update(doc(db, 'shops', shopId, 'sales', oldSaleId), { status: 'refunded', updatedAt: serverTimestamp() });
+  batch.set(doc(db, 'shops', shopId, 'sales', adjustedSaleId), {
+    shopId, ownerId: order.ownerId, invoiceNumber: `${order.orderNumber}-A${returnCount}`,
+    cashierName: order.srName, branchName: order.routeArea, customerId: order.customerId,
+    customerName: order.retailerShopName || order.customerName, customerPhone: order.customerPhone,
+    items: adjustedItems.map((item) => ({ productId: item.productId, name: item.name, barcode: '', unit: item.unit,
+      primaryUnitsPerUnit: item.primaryUnitsPerUnit, qty: item.qty, unitPrice: item.unitPrice,
+      costPrice: item.costPrice, vatRate: 0, lineTotal: item.lineTotal })),
+    itemCount: updatedOrder.itemCount, subtotal, discountAmount, vatAmount: 0, vatEnabled: false,
+    totalAmount, paidAmount, changeAmount: 0, dueAmount, paymentMethod: order.paymentMethod,
+    paymentRef: '', status: 'completed', originType: 'sr', sourceOrderId: order.id,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+
+  const restoreByProduct = new Map<string, number>();
+  for (let index = 0; index < order.items.length; index++) {
+    const qty = Number(returnQuantities[index] || 0);
+    const item = order.items[index];
+    const product = productsMap.get(item.productId);
+    if (!product || qty <= 0) continue;
+    const primaryQty = recordedQuantityInPrimaryUnits(product, { ...item, qty });
+    restoreByProduct.set(product.id, (restoreByProduct.get(product.id) || 0) + primaryQty);
+  }
+  for (const [productId, quantity] of restoreByProduct) {
+    const product = productsMap.get(productId);
+    if (!product) continue;
+    batch.update(doc(db, 'shops', shopId, 'products', product.id), {
+      stock: Math.min(10000000, Number((product.stock + quantity).toFixed(4))), updatedAt: serverTimestamp(),
+    });
+  }
+
+  if (customer) {
+    const prevDue = Number(customer.balanceDue || 0);
+    batch.update(doc(db, 'shops', shopId, 'customers', customer.id), {
+      balanceDue: Number(Math.max(0, prevDue - order.dueAmount + dueAmount).toFixed(2)),
+      totalSpent: Number(Math.max(0, customer.totalSpent - returnValue).toFixed(2)),
+      loyaltyPoints: Math.max(0, customer.loyaltyPoints - Math.floor(returnValue / 100)),
+      updatedAt: serverTimestamp(),
+    });
+    if (returnValue > 0) batch.set(doc(db, 'shops', shopId, 'ledgerEntries', createSafeId('led')), {
+      shopId, ownerId: order.ownerId, srId: order.srId, partyType: 'customer', partyId: customer.id,
+      partyName: order.retailerShopName || order.customerName, entryType: 'sr_return', amount: returnValue,
+      paymentMethod: 'credit', reference: `${order.orderNumber}-A${returnCount}`,
+      notes: `SR product return adjustment (${order.srName})`, entryDate: new Date().toISOString().slice(0, 10),
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleDataError(error, OperationType.UPDATE, `shops/${shopId}/srOrders/${order.id}`);
+  }
+  return updatedOrder;
 }
 
 export async function seedRangamatiDistributionData(
