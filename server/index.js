@@ -224,6 +224,22 @@ app.post('/api/auth/admin-login', limitAuthAttempts, async (req,res) => {
   } catch { res.status(500).json({error:'Could not sign in. Please try again.'}); }
 });
 
+app.post('/api/auth/change-password', limitAuthAttempts, async (req,res) => {
+  const session=readSession(req);
+  if(!session) return res.status(401).json({error:'সাইন ইন প্রয়োজন।'});
+  const currentPassword=String(req.body?.currentPassword||''), newPassword=String(req.body?.newPassword||'');
+  if(newPassword.length<8 || Buffer.byteLength(newPassword,'utf8')>72) return res.status(400).json({error:'নতুন পাসওয়ার্ড ৮–৭২ বাইটের হতে হবে।'});
+  try {
+    const [rows]=await pool.execute("SELECT id,password_hash,role,status FROM kb_users WHERE id=?",[session.uid]);
+    const user=rows[0];
+    if(!user || user.status!=='active' || user.role!=='owner' || session.role!=='owner') return res.status(403).json({error:'এই অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন করা যাবে না।'});
+    if(!await bcrypt.compare(currentPassword,user.password_hash)) return res.status(401).json({error:'বর্তমান পাসওয়ার্ড সঠিক নয়।'});
+    const passwordHash=await bcrypt.hash(newPassword,12);
+    await pool.execute('UPDATE kb_users SET password_hash=? WHERE id=?',[passwordHash,user.id]);
+    res.json({ok:true});
+  } catch { res.status(500).json({error:'পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।'}); }
+});
+
 const normalizePhone = (value) => String(value || '').replace(/\D/g, '').replace(/^88/, '');
 async function getSrMember(shopId, staffId) {
   const [rows]=await pool.execute('SELECT data_json FROM kb_documents WHERE shop_id=? AND collection_path=? AND doc_id=?',[shopId,`shops/${shopId}/staff`,staffId]);

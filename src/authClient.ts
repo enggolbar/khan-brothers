@@ -77,6 +77,10 @@ export async function signInAsAdmin(email: string, password: string): Promise<Ap
   return result.user;
 }
 
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await authRequest('/change-password', { currentPassword, newPassword });
+}
+
 export async function signInWithSrPhone(phone: string, pin: string): Promise<AppUser> {
   const result = await authRequest<{user:AppUser}>('/sr-phone', {phone, pin});
   return result.user;

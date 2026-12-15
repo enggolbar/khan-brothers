@@ -13,6 +13,7 @@ import {
   type ShopProfileInput,
 } from '../services/posService';
 import { UserAccessManager } from './UserAccessManager';
+import { changePassword } from '../authClient';
 
 interface ShopSettingsViewProps {
   shop: Shop;
@@ -38,6 +39,10 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [branchForm, setBranchForm] = useState<BranchInput>({
@@ -71,6 +76,26 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
       window.setTimeout(() => setSavedNotice(false), 2400);
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordMessage('');
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('নতুন পাসওয়ার্ড দুটি মিলছে না।');
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordMessage('পাসওয়ার্ড পরিবর্তন হয়েছে।');
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
+    } finally {
+      setPasswordBusy(false);
     }
   };
 
@@ -237,6 +262,21 @@ export const ShopSettingsView: React.FC<ShopSettingsViewProps> = ({
           </button>
         </div>
       </form>
+
+      {!isDemo && <form onSubmit={handleChangePassword} className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900">অ্যাডমিন পাসওয়ার্ড পরিবর্তন</h2>
+          <p className="text-xs text-slate-500 mt-1">পরিবর্তন নিশ্চিত করতে বর্তমান পাসওয়ার্ড দিন।</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <label className="block text-xs font-semibold text-slate-700">বর্তমান পাসওয়ার্ড<input type="password" autoComplete="current-password" required value={passwordForm.currentPassword} onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })} className="mt-1 w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700" /></label>
+          <label className="block text-xs font-semibold text-slate-700">নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)<input type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={passwordForm.newPassword} onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })} className="mt-1 w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700" /></label>
+          <label className="block text-xs font-semibold text-slate-700">নতুন পাসওয়ার্ড আবার লিখুন<input type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })} className="mt-1 w-full min-h-[42px] px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700" /></label>
+        </div>
+        {passwordError && <p role="alert" className="text-xs font-medium text-red-600">{passwordError}</p>}
+        {passwordMessage && <p role="status" className="text-xs font-medium text-emerald-700">{passwordMessage}</p>}
+        <div className="flex justify-end"><button type="submit" disabled={passwordBusy} className="min-h-[42px] px-5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer">{passwordBusy ? 'পরিবর্তন হচ্ছে…' : 'পাসওয়ার্ড পরিবর্তন করুন'}</button></div>
+      </form>}
 
       {/* Multi-Branch Outlets */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
