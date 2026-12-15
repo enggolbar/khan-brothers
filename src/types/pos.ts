@@ -762,9 +762,14 @@ export function formatBDT(amount: number, showDecimals = true): string {
   return `৳ ${formatted}`;
 }
 
-export function formatDateTimeBD(ts: Timestamp | Date | null | undefined): string {
+export function formatDateTimeBD(ts: Timestamp | Date | string | number | null | undefined): string {
   if (!ts) return 'Just now';
-  const date = ts instanceof Date ? ts : ts.toDate();
+  const date = ts instanceof Date
+    ? ts
+    : typeof ts === 'object' && typeof ts.toDate === 'function'
+      ? ts.toDate()
+      : new Date(ts);
+  if (Number.isNaN(date.getTime())) return 'Just now';
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Dhaka',
     day: '2-digit',
